@@ -1,0 +1,543 @@
+import QtQuick
+import QtQuick.Layouts
+import QtMultimedia
+
+Item {
+    id: root
+
+    property var controller: null
+    property bool fullscreen: false
+
+    readonly property bool liveHost: controller ? controller.coreAttached : false
+    readonly property bool ready: controller ? controller.deviceReady : false
+    readonly property bool live: controller ? controller.signalLive : false
+    readonly property bool hasFrames: controller ? controller.hasVideoFrames : false
+
+    // VideoOutput owns the QVideoSink in Qt 6; hand it to the controller so
+    // pushed frames are rendered by this surface.
+    function adoptVideoSink() {
+        if (controller && videoOutput)
+            controller.videoSink = videoOutput.videoSink
+    }
+
+    onControllerChanged: adoptVideoSink()
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 0
+
+        // ── Device selector + readiness ────────────────────────────────────
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 14
+            visible: !root.fullscreen
+
+            AppComboBox {
+                id: deviceSelector
+                Layout.fillWidth: true
+                Layout.maximumWidth: 560
+                leadingIcon: "devices"
+                enabled: !root.liveHost || (!root.controller.captureBusy && !root.controller.recording)
+                displayText: currentIndex >= 0 ? currentText : "Select a capture device"
+                model: root.controller ? root.controller.devices : []
+                textRole: "name"
+                currentIndex: root.controller ? root.controller.currentDeviceIndex : 0
+                onActivated: (index) => {
+                    if (root.controller)
+                        root.controller.selectDevice(index)
+                }
+            }
+
+            StatusBadge {
+                dot: true
+                tone: root.ready ? "success" : "muted"
+                label: root.controller ? root.controller.statusText : "Not connected"
+            }
+
+            AppButton {
+                visible: root.liveHost
+                enabled: root.liveHost && !root.controller.captureBusy
+                         && (root.controller.captureRunning || root.controller.currentDeviceIndex >= 0)
+                text: root.controller && root.controller.captureRunning ? "Stop capture" : "Start capture"
+                compact: true
+                onClicked: {
+                    if (root.controller.captureRunning)
+                        root.controller.stopCapture()
+                    else
+                        root.controller.startCapture()
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+        }
+
+        Item { Layout.preferredHeight: root.fullscreen ? 0 : 14 }
+
+        // ── Preview surface ────────────────────────────────────────────────
+        Item {
+            id: previewHost
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 220
+
+            Rectangle {
+                id: previewFrame
+                width: Math.min(previewHost.width, previewHost.height * 16 / 9)
+                height: width * 9 / 16
+                anchors.centerIn: parent
+                radius: Theme.radiusMd
+                color: Theme.previewBackground
+                clip: true
+                border.width: 1
+                border.color: root.live ? Theme.withAlpha(Theme.success, 0.22) : Theme.border
+
+                VideoOutput {
+                    id: videoOutput
+                    anchors.fill: parent
+                    visible: root.hasFrames
+                    fillMode: VideoOutput.PreserveAspectFit
+                    Component.onCompleted: root.adoptVideoSink()
+                }
+
+                Canvas {
+                    id: placeholderArt
+                    anchors.fill: parent
+                    visible: !root.liveHost && !root.hasFrames
+                    property bool dark: Theme.darkMode
+                    onDarkChanged: requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        const w = width
+                        const h = height
+                        if (w <= 0 || h <= 0)
+                            return
+
+                        const sky = ctx.createLinearGradient(0, 0, 0, h)
+                        sky.addColorStop(0.00, "#1B2230")
+                        sky.addColorStop(0.46, "#33394A")
+                        sky.addColorStop(0.62, "#6F5349")
+                        sky.addColorStop(0.72, "#2C3242")
+                        sky.addColorStop(1.00, "#13161D")
+                        ctx.fillStyle = sky
+                        ctx.fillRect(0, 0, w, h)
+
+                        const sunX = w * 0.64
+                        const sunY = h * 0.30
+                        const sunR = Math.min(w, h) * 0.095
+                        const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * 4.0)
+                        glow.addColorStop(0, "rgba(244, 213, 164, 0.55)")
+                        glow.addColorStop(0.3, "rgba(233, 184, 145, 0.18)")
+                        glow.addColorStop(1, "rgba(233, 184, 145, 0)")
+                        ctx.fillStyle = glow
+                        ctx.fillRect(0, 0, w, h)
+
+                        ctx.beginPath()
+                        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2)
+                        ctx.fillStyle = "#F1D2A0"
+                        ctx.fill()
+
+                        const ridgeFar = [
+                            [-0.02, 0.64], [0.08, 0.50], [0.19, 0.61],
+                            [0.31, 0.43], [0.43, 0.59], [0.56, 0.48],
+                            [0.68, 0.62], [0.80, 0.46], [0.92, 0.59], [1.02, 0.50]
+                        ]
+                        ctx.beginPath()
+                        ctx.moveTo(ridgeFar[0][0] * w, ridgeFar[0][1] * h)
+                        for (let i = 1; i < ridgeFar.length; ++i)
+                            ctx.lineTo(ridgeFar[i][0] * w, ridgeFar[i][1] * h)
+                        ctx.lineTo(w, h)
+                        ctx.lineTo(0, h)
+                        ctx.closePath()
+                        ctx.fillStyle = "#3B4355"
+                        ctx.fill()
+
+                        const ridgeMid = [
+                            [-0.02, 0.78], [0.10, 0.66], [0.23, 0.75],
+                            [0.36, 0.60], [0.48, 0.73], [0.61, 0.63],
+                            [0.74, 0.76], [0.88, 0.65], [1.02, 0.73]
+                        ]
+                        ctx.beginPath()
+                        ctx.moveTo(ridgeMid[0][0] * w, ridgeMid[0][1] * h)
+                        for (let i = 1; i < ridgeMid.length; ++i)
+                            ctx.lineTo(ridgeMid[i][0] * w, ridgeMid[i][1] * h)
+                        ctx.lineTo(w, h)
+                        ctx.lineTo(0, h)
+                        ctx.closePath()
+                        ctx.fillStyle = "#2A3140"
+                        ctx.fill()
+
+                        const ridgeNear = [
+                            [-0.02, 0.92], [0.12, 0.84], [0.26, 0.90],
+                            [0.42, 0.80], [0.57, 0.88], [0.71, 0.81],
+                            [0.86, 0.90], [1.02, 0.85]
+                        ]
+                        ctx.beginPath()
+                        ctx.moveTo(ridgeNear[0][0] * w, ridgeNear[0][1] * h)
+                        for (let i = 1; i < ridgeNear.length; ++i)
+                            ctx.lineTo(ridgeNear[i][0] * w, ridgeNear[i][1] * h)
+                        ctx.lineTo(w, h)
+                        ctx.lineTo(0, h)
+                        ctx.closePath()
+                        ctx.fillStyle = "#191E27"
+                        ctx.fill()
+
+                        ctx.strokeStyle = "rgba(255, 255, 255, 0.035)"
+                        ctx.lineWidth = 1
+                        for (let i = 1; i < 6; ++i) {
+                            const y = h * i / 6
+                            ctx.beginPath()
+                            ctx.moveTo(0, y)
+                            ctx.lineTo(w, y)
+                            ctx.stroke()
+                        }
+                    }
+                }
+
+                // Top scrim keeps the LIVE pill legible over bright frames.
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 72
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#73000000" }
+                        GradientStop { position: 1.0; color: "#00000000" }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.live
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 14
+                    height: 30
+                    width: liveRow.implicitWidth + 22
+                    radius: Theme.radiusSm
+                    color: "#A6000000"
+                    border.width: 1
+                    border.color: "#26FFFFFF"
+
+                    Row {
+                        id: liveRow
+                        anchors.centerIn: parent
+                        spacing: 7
+
+                        Rectangle {
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: Theme.success
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: "LIVE"
+                            color: "#F0F0F4"
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontMicro
+                            font.weight: Theme.weightMedium
+                            font.letterSpacing: 1.5
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 14
+                    text: "HDMI INPUT"
+                    color: "#F0F0F4"
+                    opacity: 0.55
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontMicro
+                    font.letterSpacing: 1.8
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: !root.live || (root.liveHost && !root.hasFrames)
+                    color: "#660B0C0F"
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        Image {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            source: Theme.icon("capture")
+                            sourceSize.width: 30
+                            sourceSize.height: 30
+                            opacity: 0.55
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.liveHost ? (root.live ? "WAITING FOR VIDEO"
+                                                             : root.controller.statusText.toUpperCase())
+                                                : "NO HDMI SIGNAL"
+                            color: "#F0F0F4"
+                            opacity: 0.8
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontSm
+                            font.letterSpacing: 2.2
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: !root.liveHost
+                            text: "Connect a source to the capture device"
+                            color: "#8E92A0"
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontXs
+                        }
+                    }
+                }
+            }
+        }
+
+        Item { Layout.preferredHeight: 12 }
+
+        // ── Signal metadata ────────────────────────────────────────────────
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !root.fullscreen
+
+            Text {
+                text: root.controller
+                      ? root.controller.resolutionText + " · " + root.controller.frameRateText
+                      : "—"
+                color: Theme.textSecondary
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontSm
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: root.controller
+                      ? root.controller.pixelFormatText + " · " + root.controller.colorSpaceText
+                      : "—"
+                color: Theme.textMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMicro
+                font.letterSpacing: 0.4
+            }
+        }
+
+        Item { Layout.preferredHeight: root.fullscreen ? 0 : 12 }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Theme.borderSoft
+            visible: !root.fullscreen
+        }
+
+        Item { Layout.preferredHeight: root.fullscreen ? 0 : 12 }
+
+        // ── Stereo meters ──────────────────────────────────────────────────
+        VuMeter {
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            visible: !root.fullscreen
+            levelLeft: root.controller ? root.controller.audioLevelLeft : -60
+            levelRight: root.controller ? root.controller.audioLevelRight : -60
+            muted: root.controller ? root.controller.audioMuted : false
+        }
+
+        Item { Layout.preferredHeight: root.fullscreen ? 0 : 14 }
+
+        // ── Actions ────────────────────────────────────────────────────────
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 10
+
+            IconButton {
+                iconName: "camera"
+                tooltip: "Save screenshot"
+                size: 40
+                enabled: root.ready
+                onClicked: if (root.controller) root.controller.takeScreenshot()
+            }
+
+            Rectangle {
+                id: recordButton
+                Layout.preferredWidth: recordRow.implicitWidth + 38
+                Layout.preferredHeight: 44
+                radius: height / 2
+                color: recordMouse.containsMouse ? Theme.accentHover : Theme.accent
+                enabled: root.ready
+
+                Row {
+                    id: recordRow
+                    anchors.centerIn: parent
+                    spacing: 9
+
+                    Rectangle {
+                        width: 10
+                        height: 10
+                        radius: root.controller && root.controller.recording ? 2 : 5
+                        color: Theme.textOnAccent
+                        anchors.verticalCenter: parent.verticalCenter
+                        Behavior on radius {
+                            NumberAnimation { duration: Theme.durationFast }
+                        }
+                    }
+
+                    Text {
+                        text: root.controller && root.controller.recording ? "Stop" : "Record"
+                        color: Theme.textOnAccent
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontMd
+                        font.weight: Theme.weightSemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        visible: root.controller && root.controller.recording
+                        text: root.controller ? root.controller.recordingTime : ""
+                        color: Theme.textOnAccent
+                        opacity: 0.88
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontXs
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: recordMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: root.ready
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (root.controller) root.controller.toggleRecording()
+                }
+
+                opacity: root.ready ? 1 : 0.45
+            }
+
+            Item { Layout.preferredWidth: 6 }
+
+            IconButton {
+                iconName: root.controller && root.controller.audioMuted ? "volume-off" : "volume"
+                tooltip: root.controller && root.controller.audioMuted
+                         ? "Unmute audio monitor" : "Mute audio monitor"
+                size: 38
+                active: root.controller ? root.controller.audioMuted : false
+                onClicked: if (root.controller) root.controller.toggleAudioMuted()
+            }
+
+            AppSlider {
+                Layout.preferredWidth: 104
+                value: root.controller ? root.controller.monitorVolume : 0.7
+                onMoved: (value) => {
+                    if (root.controller)
+                        root.controller.setMonitorVolume(value)
+                }
+            }
+
+            Text {
+                text: (root.controller ? Math.round(root.controller.monitorVolume * 100) : 0) + "%"
+                color: Theme.textMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontMicro
+                Layout.preferredWidth: 32
+            }
+
+            Item { Layout.preferredWidth: 6 }
+
+            IconButton {
+                iconName: "fullscreen"
+                tooltip: root.fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen preview"
+                size: 38
+                onClicked: if (root.controller) root.controller.toggleFullscreen()
+            }
+        }
+
+        Item { Layout.preferredHeight: 12 }
+
+        // ── Status footer ──────────────────────────────────────────────────
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
+            color: "transparent"
+            visible: !root.fullscreen
+
+            Rectangle {
+                anchors.top: parent.top
+                width: parent.width
+                height: 1
+                color: Theme.borderSoft
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 12
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+
+                    Rectangle {
+                        Layout.preferredWidth: 6
+                        Layout.preferredHeight: 6
+                        radius: 3
+                        color: root.ready ? Theme.success : Theme.textFaint
+                    }
+
+                    Text {
+                        text: {
+                            if (!root.controller)
+                                return "No link"
+                            const speed = root.controller.usbStatusText
+                            const throughput = root.controller.usbThroughputText
+                            return throughput ? speed + " · " + throughput : speed
+                        }
+                        color: Theme.textMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontMicro
+                        font.letterSpacing: 0.3
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: (root.controller ? root.controller.droppedFrames : 0) + " dropped frames"
+                    color: Theme.textMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontMicro
+                }
+
+                Text {
+                    visible: root.controller && root.controller.recordingSpace.length > 0
+                    text: root.controller ? root.controller.recordingSpace : ""
+                    color: Theme.textMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontMicro
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    text: {
+                        const rate = root.controller ? root.controller.audioSampleRate : 0
+                        if (rate <= 0)
+                            return "—"
+                        return (rate % 1000 === 0 ? String(rate / 1000)
+                                                  : (rate / 1000).toFixed(1)) + " kHz PCM"
+                    }
+                    color: Theme.textMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontMicro
+                    font.letterSpacing: 0.3
+                }
+            }
+        }
+    }
+}

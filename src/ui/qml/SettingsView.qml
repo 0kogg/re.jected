@@ -1,0 +1,619 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+Item {
+    id: root
+
+    property var controller: null
+
+    readonly property color dividerColor: Theme.borderSoft
+
+    FolderDialog {
+        id: folderDialog
+        title: "Choose recordings directory"
+        onAccepted: {
+            if (root.controller)
+                root.controller.setOutputFolder(selectedFolder.toString())
+        }
+    }
+
+    Flickable {
+        anchors.fill: parent
+        anchors.margins: 20
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+
+        ColumnLayout {
+            id: contentColumn
+            width: parent.width - 10
+            spacing: 16
+
+            PageHeader {
+                Layout.fillWidth: true
+                title: "Settings"
+                subtitle: "Appearance, recording defaults and crash safety"
+
+                AppButton {
+                    text: "Restore defaults"
+                    iconName: "refresh"
+                    variant: "ghost"
+                    compact: true
+                    onClicked: if (root.controller) root.controller.restoreDefaults()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 16
+                Layout.alignment: Qt.AlignTop
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 16
+
+                    SectionCard {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        title: "Appearance"
+                        subtitle: "Dark is the default. Light mode keeps the same red accent."
+                        iconName: "settings"
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Theme"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Applies immediately to every view."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 158
+                                Layout.preferredHeight: 32
+                                radius: Theme.radiusSm
+                                color: Theme.surfaceSunken
+                                border.width: 1
+                                border.color: Theme.border
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 3
+                                    spacing: 2
+
+                                    Repeater {
+                                        model: [ "Dark", "Light" ]
+
+                                        Rectangle {
+                                            id: themeOption
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: 4
+                                            readonly property bool selected: root.controller
+                                                && (themeOption.modelData === "Dark") === root.controller.themeDark
+                                            color: selected ? Theme.surface : "transparent"
+                                            border.width: selected ? 1 : 0
+                                            border.color: Theme.border
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: themeOption.modelData
+                                                color: parent.selected ? Theme.textPrimary : Theme.textMuted
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fontXs
+                                                font.weight: parent.selected
+                                                             ? Theme.weightMedium : Theme.weightRegular
+                                            }
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (root.controller) {
+                                                    root.controller.setThemeDark(themeOption.modelData === "Dark")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Animations"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Short transitions for hover, meters and navigation."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            ToggleSwitch {
+                                checked: root.controller ? root.controller.animationsEnabled : true
+                                onToggled: (checked) => {
+                                    if (root.controller)
+                                        root.controller.setAnimationsEnabled(checked)
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Release channel"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Set at build time via REJECTED_CHANNEL."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                }
+                            }
+
+                            StatusBadge {
+                                tone: "accent"
+                                label: root.controller ? root.controller.releaseChannel : "INSIDER"
+                            }
+                        }
+                    }
+
+                    SectionCard {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        title: "Your machine, your rules"
+                        subtitle: "No telemetry leaves this computer. No account is required."
+                        iconName: "shield"
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Repeater {
+                                model: [
+                                    "Zero telemetry and zero analytics",
+                                    "No accounts, no sign-in, no cloud",
+                                    "No advertisements, ever",
+                                    "Read-only diagnostics by default"
+                                ]
+
+                                RowLayout {
+                                    id: safetyItem
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    spacing: 9
+
+                                    Image {
+                                        source: Theme.icon("check")
+                                        sourceSize.width: 14
+                                        sourceSize.height: 14
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: safetyItem.modelData
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fontXs
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 16
+
+                    SectionCard {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        title: "Recording"
+                        subtitle: "Container, encoder and destination for new captures."
+                        iconName: "recordings"
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Container"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "MKV survives a crash; MP4 is edit-friendly."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            AppComboBox {
+                                Layout.preferredWidth: 150
+                                model: [ "MKV", "MP4" ]
+                                currentIndex: root.controller
+                                              ? (root.controller.recordingContainer === "MKV" ? 0 : 1)
+                                              : 0
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.setRecordingContainer(model[index])
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Encoder"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Hardware first, with a verified software fallback."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            AppComboBox {
+                                Layout.preferredWidth: 150
+                                model: [ "Auto", "Hardware", "Software" ]
+                                currentIndex: root.controller
+                                              ? Math.max(0, [ "Auto", "Hardware", "Software" ]
+                                                         .indexOf(root.controller.encoder))
+                                              : 0
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.setEncoder(model[index])
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Video codec"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontBase
+                                font.weight: Theme.weightMedium
+                            }
+
+                            AppComboBox {
+                                Layout.preferredWidth: 200
+                                model: ["H.264", "HEVC"]
+                                currentIndex: root.controller && root.controller.videoCodec === "HEVC" ? 1 : 0
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.setVideoCodec(textAt(index))
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Text {
+                                    text: "Bitrate"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Text {
+                                    text: root.controller
+                                          ? (root.controller.bitrateKbps / 1000).toFixed(0) + " Mbps"
+                                          : "40 Mbps"
+                                    color: Theme.textSecondary
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fontXs
+                                }
+                            }
+
+                            AppSlider {
+                                Layout.fillWidth: true
+                                value: root.controller
+                                       ? (root.controller.bitrateKbps - 2000) / 78000 : 0.49
+                                onMoved: (value) => {
+                                    if (root.controller) {
+                                        const kbps = Math.round((2000 + value * 78000) / 1000) * 1000
+                                        root.controller.setBitrateKbps(kbps)
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Text {
+                                    text: "2 Mbps"
+                                    color: Theme.textFaint
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Text {
+                                    text: "80 Mbps"
+                                    color: Theme.textFaint
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 7
+
+                            Text {
+                                text: "Output folder"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontBase
+                                font.weight: Theme.weightMedium
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 36
+                                    radius: Theme.radiusSm
+                                    color: Theme.surfaceSunken
+                                    border.width: 1
+                                    border.color: Theme.border
+
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 11
+                                        anchors.rightMargin: 11
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: root.controller ? root.controller.outputFolder : "—"
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.fontXs
+                                        elide: Text.ElideMiddle
+                                    }
+                                }
+
+                                AppButton {
+                                    text: "Browse…"
+                                    iconName: "folder"
+                                    compact: true
+                                    onClicked: folderDialog.open()
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Crash-resistant Matroska"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Flush clusters continuously so a power loss leaves a playable file."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            ToggleSwitch {
+                                checked: root.controller ? root.controller.crashResistant : true
+                                onToggled: (checked) => {
+                                    if (root.controller)
+                                        root.controller.setCrashResistant(checked)
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Auto-remux to MP4"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "After a clean stop, copy the Matroska stream into MP4."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            ToggleSwitch {
+                                checked: root.controller ? root.controller.autoRemux : true
+                                onToggled: (checked) => {
+                                    if (root.controller)
+                                        root.controller.setAutoRemux(checked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                color: "transparent"
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Preferences are stored locally and applied immediately."
+                    color: Theme.textFaint
+                    font.family: Theme.fontMono
+                    font.pixelSize: 9
+                    font.letterSpacing: 0.2
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "RE:jected " + (root.controller ? "v" + root.controller.version : "v1.0")
+                    color: Theme.textFaint
+                    font.family: Theme.fontMono
+                    font.pixelSize: 9
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+if(BUILD_TESTING)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt")
+        add_subdirectory(core)
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/backends/CMakeLists.txt")
+        add_subdirectory(backends)
+    endif()
+endif()

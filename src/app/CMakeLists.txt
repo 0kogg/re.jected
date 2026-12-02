@@ -1,0 +1,52 @@
+find_package(Threads REQUIRED)
+
+qt_add_executable(rejected WIN32 MACOSX_BUNDLE
+    main.cpp
+    CaptureSessionHost.hpp
+    CaptureSessionHost.cpp
+)
+
+target_link_libraries(rejected PRIVATE
+    rejected_ui
+    rejected_core
+    rejected_backends
+    rejected_recording
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::Multimedia
+    Threads::Threads
+)
+
+if(TARGET rejected_uiplugin)
+    get_target_property(rejected_ui_plugin_type rejected_uiplugin TYPE)
+    if(rejected_ui_plugin_type STREQUAL "STATIC_LIBRARY")
+        target_link_libraries(rejected PRIVATE rejected_uiplugin)
+        target_compile_definitions(rejected PRIVATE REJECTED_STATIC_UI_PLUGIN)
+    endif()
+endif()
+
+target_compile_definitions(rejected PRIVATE REJECTED_VERSION="${PROJECT_VERSION}")
+
+set(rejected_icons_dir "${PROJECT_SOURCE_DIR}/assets/icons")
+if(APPLE)
+    set(rejected_bundle_icon "${rejected_icons_dir}/rejected-icon.icns")
+    set_source_files_properties("${rejected_bundle_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(rejected PRIVATE "${rejected_bundle_icon}")
+    set_target_properties(rejected PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+        MACOSX_BUNDLE_ICON_FILE "rejected-icon.icns"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    )
+elseif(WIN32)
+    enable_language(RC)
+    set(rejected_windows_icon "${rejected_icons_dir}/rejected-icon.ico")
+    configure_file(rejected.rc.in rejected.rc @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/rejected.rc" PROPERTIES
+        OBJECT_DEPENDS "${rejected_windows_icon}")
+    target_sources(rejected PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/rejected.rc")
+endif()
+
+install(TARGETS rejected RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)

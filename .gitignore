@@ -1,0 +1,14 @@
+build/
+build-*/
+.cache/
+__pycache__/
+*.pyc
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.user
+CMakeUserPresets.json
+.DS_Store

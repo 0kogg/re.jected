@@ -1,0 +1,372 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: root
+
+    property var controller: null
+
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        anchors.margins: 20
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight + 16
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+
+        Column {
+            id: contentColumn
+            width: Math.min(flick.width - 14, 900)
+            x: (flick.width - width) / 2
+            y: 4
+            spacing: 18
+
+            // ── Hero ───────────────────────────────────────────────────────
+            Column {
+                width: parent.width
+                spacing: 12
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 88
+                    height: 88
+                    radius: 20
+                    color: "#191A1F"
+                    border.width: 1
+                    border.color: "#2A2D36"
+
+                    Image {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/rejected-icon.svg"
+                        sourceSize.width: 88
+                        sourceSize.height: 88
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 190
+                    height: 48
+                    radius: Theme.radiusMd
+                    color: "#101114"
+                    border.width: 1
+                    border.color: Theme.border
+
+                    Image {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/rejected-logo.svg"
+                        sourceSize.width: 148
+                        sourceSize.height: 39
+                        fillMode: Image.PreserveAspectFit
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: 24
+                    width: versionLabel.implicitWidth + 18
+                    radius: Theme.radiusPill
+                    color: Theme.accentSoft
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.accent, 0.30)
+
+                    Text {
+                        id: versionLabel
+                        anchors.centerIn: parent
+                        text: "v1.0 — Not Our Product!!"
+                        color: Theme.accent
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontMicro
+                        font.weight: Theme.weightMedium
+                        font.letterSpacing: 0.4
+                    }
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width, 760)
+                    horizontalAlignment: Text.AlignHCenter
+                    topPadding: 8
+                    text: "Rejected by the driver. Neglected by the manufacturer. Resurrected by the community."
+                    color: Theme.textPrimary
+                    font.family: Theme.fontUi
+                    font.pixelSize: 25
+                    font.weight: Theme.weightSemiBold
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.2
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width, 720)
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "Your hardware. Your fucking rules."
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontMd
+                    font.italic: true
+                }
+            }
+
+            // ── Dedication ─────────────────────────────────────────────────
+            Rectangle {
+                width: parent.width
+                height: dedicationColumn.implicitHeight + 32
+                radius: Theme.radiusMd
+                color: Theme.surface
+                border.width: 1
+                border.color: Theme.border
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: 3
+                    radius: 1.5
+                    color: Theme.accent
+                }
+
+                Column {
+                    id: dedicationColumn
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 22
+                    spacing: 5
+
+                    Text {
+                        text: "DEDICATION"
+                        color: Theme.textFaint
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        font.letterSpacing: 1.4
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: "In memory of the authentication counters that died for science."
+                        color: Theme.textPrimary
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontMd
+                        font.italic: true
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // ── Privacy ────────────────────────────────────────────────────
+            SectionCard {
+                width: parent.width
+                title: "Privacy commitments"
+                subtitle: "An offline-first capture tool. Nothing is collected, ever."
+                iconName: "shield"
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Repeater {
+                        model: [
+                            {
+                                icon: "check",
+                                title: "Zero telemetry",
+                                detail: "No analytics, crash pings or usage beacons."
+                            },
+                            {
+                                icon: "lock",
+                                title: "No accounts",
+                                detail: "Everything runs locally. Nothing to sign in to."
+                            },
+                            {
+                                icon: "check",
+                                title: "No ads",
+                                detail: "No sponsored surfaces or upsells, ever."
+                            }
+                        ]
+
+                        Rectangle {
+                            id: principle
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: privacyColumn.implicitHeight + 28
+                            radius: Theme.radiusSm
+                            color: Theme.surfaceSunken
+                            border.width: 1
+                            border.color: Theme.borderSoft
+
+                            Column {
+                                id: privacyColumn
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 6
+
+                                Image {
+                                    source: Theme.icon(principle.modelData.icon)
+                                    sourceSize.width: 16
+                                    sourceSize.height: 16
+                                    opacity: 0.85
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: principle.modelData.title
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: principle.modelData.detail
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    lineHeight: 1.25
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Attributions ───────────────────────────────────────────────
+            SectionCard {
+                width: parent.width
+                title: "Open-source attributions"
+                subtitle: "Community capture backends are MIT-licensed. Qt 6, FFmpeg and libusb retain their upstream LGPL licenses."
+                iconName: "about"
+
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    spacing: 8
+
+                    Repeater {
+                        model: [
+                            { name: "cv710userspace", license: "MIT" },
+                            { name: "lgx2userspace", license: "MIT" },
+                            { name: "avmcv710", license: "GPL-2.0" },
+                            { name: "Qt 6", license: "LGPL-3.0" },
+                            { name: "FFmpeg", license: "LGPL / GPL" },
+                            { name: "libusb", license: "LGPL-2.1" }
+                        ]
+
+                        Rectangle {
+                            id: credit
+                            required property var modelData
+                            height: 34
+                            width: attributionRow.implicitWidth + 20
+                            radius: Theme.radiusSm
+                            color: Theme.surfaceElevated
+                            border.width: 1
+                            border.color: Theme.border
+
+                            RowLayout {
+                                id: attributionRow
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Text {
+                                    text: credit.modelData.name
+                                    color: Theme.textSecondary
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fontXs
+                                }
+
+                                Rectangle {
+                                    Layout.preferredWidth: licenseText.implicitWidth + 10
+                                    Layout.preferredHeight: 18
+                                    radius: 4
+                                    color: credit.modelData.license === "MIT"
+                                           ? Theme.accentSoft : Theme.surfaceSunken
+
+                                    Text {
+                                        id: licenseText
+                                        anchors.centerIn: parent
+                                        text: credit.modelData.license
+                                        color: credit.modelData.license === "MIT"
+                                               ? Theme.accent : Theme.textFaint
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.letterSpacing: 0.2
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Thank you to everyone who reverse-engineered, documented and maintained this hardware after its vendor moved on."
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontXs
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.4
+                }
+            }
+
+            // ── Footer ─────────────────────────────────────────────────────
+            Column {
+                width: parent.width
+                spacing: 12
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
+
+                    AppButton {
+                        text: "Copy version info"
+                        iconName: "export"
+                        compact: true
+                        onClicked: {
+                            if (root.controller) {
+                                root.controller.copyToClipboard(
+                                    "RE:jected v" + root.controller.version
+                                    + " · " + root.controller.releaseChannel
+                                    + " · Qt 6 / MIT backends")
+                            }
+                        }
+                    }
+
+                    AppButton {
+                        text: "MIT license"
+                        iconName: "external"
+                        variant: "ghost"
+                        compact: true
+                        onClicked: if (root.controller) {
+                            root.controller.openUrl("https://opensource.org/license/mit")
+                        }
+                    }
+                }
+
+                Text {
+                    width: Math.min(parent.width, 780)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "RE:jected is an independent community project. Not affiliated with or endorsed by AVerMedia Technologies or Elgato. All trademarks belong to their respective owners. Built for hardware the manufacturers left behind."
+                    color: Theme.textFaint
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontMicro
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.45
+                }
+
+                Item { width: 1; height: 8 }
+            }
+        }
+    }
+}
