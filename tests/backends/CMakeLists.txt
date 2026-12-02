@@ -1,0 +1,5 @@
+if(TARGET rejected_backends)
+    add_executable(rejected_backend_tests BackendTests.cpp)
+    target_link_libraries(rejected_backend_tests PRIVATE rejected_backends)
+    add_test(NAME rejected_backend_tests COMMAND rejected_backend_tests)
+endif()
