@@ -1,0 +1,87 @@
+#pragma once
+
+#include "rejected/core/BoundedRingBuffer.hpp"
+#include "rejected/core/ICaptureBackend.hpp"
+
+#include <memory>
+
+namespace rejected::core {
+
+struct AudioLevels {
+    float leftDbfs{-96.0F};
+    float rightDbfs{-96.0F};
+};
+
+class CaptureEngine {
+public:
+    using VideoFramePtr = std::shared_ptr<const VideoFrame>;
+    using AudioChunkPtr = std::shared_ptr<const AudioChunk>;
+
+    struct QueueCapacities {
+        std::size_t previewVideo{3};
+        std::size_t previewAudio{16};
+        std::size_t recordingVideo{16};
+        std::size_t recordingAudio{64};
+    };
+
+    CaptureEngine();
+    explicit CaptureEngine(QueueCapacities capacities);
+    ~CaptureEngine();
+
+    bool open(std::unique_ptr<ICaptureBackend> backend, const std::string& deviceId);
+    bool start();
+    void stop();
+    void close();
+    bool isRunning() const noexcept;
+    SignalState pollStatus();
+    SignalState signalState() const noexcept;
+
+    // Enable the recording queues when the consumer is ready. Disabling discards queued items.
+    void setRecordingEnabled(bool enabled);
+    VideoFramePtr tryPopPreviewFrame();
+    AudioChunkPtr tryPopPreviewAudio();
+    VideoFramePtr tryPopRecordingFrame();
+    AudioChunkPtr tryPopRecordingAudio();
+
+    AudioLevels audioLevels() const noexcept;
+    DeviceCapabilities capabilities() const;
+    std::optional<AuthCounterInfo> readAuthCountersReadOnly();
+    DiagnosticsSnapshot diagnostics() const;
+    std::string exportSanitizedDiagnosticsJson() const;
+
+private:
+    template <typename Value>
+    struct RecordingItem {
+        std::uint64_t generation;
+        Value value;
+    };
+
+    void stopLocked();
+    void closeLocked();
+    void resetSession();
+    void onVideo(VideoFrame frame);
+    void onAudio(AudioChunk chunk);
+
+    mutable std::mutex backendMutex_;
+    std::unique_ptr<ICaptureBackend> backend_;
+    std::optional<AuthCounterInfo> authCounters_;
+
+    BoundedRingBuffer<VideoFramePtr> previewVideo_;
+    BoundedRingBuffer<AudioChunkPtr> previewAudio_;
+    BoundedRingBuffer<RecordingItem<VideoFramePtr>> recordingVideo_;
+    BoundedRingBuffer<RecordingItem<AudioChunkPtr>> recordingAudio_;
+
+    std::mutex recordingMutex_;
+    // Odd generations accept recording frames. Each transition invalidates stale items.
+    std::atomic<std::uint64_t> recordingGeneration_{};
+    std::atomic<bool> running_{};
+    std::atomic<SignalState> signal_{SignalState::Disconnected};
+    std::atomic<float> leftDbfs_{-96.0F};
+    std::atomic<float> rightDbfs_{-96.0F};
+    std::atomic<int> audioSampleRate_{};
+    std::atomic<std::uint64_t> deliveredFrames_{};
+    std::atomic<std::int64_t> firstVideoNs_{};
+    std::atomic<std::int64_t> lastVideoNs_{};
+};
+
+} // namespace rejected::core

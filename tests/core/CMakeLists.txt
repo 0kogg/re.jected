@@ -1,0 +1,4 @@
+add_executable(rejected_core_tests CoreTests.cpp)
+target_compile_features(rejected_core_tests PRIVATE cxx_std_20)
+target_link_libraries(rejected_core_tests PRIVATE rejected_core)
+add_test(NAME rejected_core_tests COMMAND rejected_core_tests)
