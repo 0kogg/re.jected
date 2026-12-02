@@ -1,0 +1,153 @@
+name: Cross-platform CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.compiler.cxx }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - { cc: gcc, cxx: g++ }
+          - { cc: clang, cxx: clang++ }
+    env:
+      CC: ${{ matrix.compiler.cc }}
+      CXX: ${{ matrix.compiler.cxx }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check AVerMedia hardware safety
+        shell: bash
+        run: |
+          backend=src/backends/avermedia
+          test -d "$backend"
+          hex_literal='(^|[^[:alnum:]_])0x0*(5|6|7|8|9|d|f|10)[ul]*([^[:alnum:]_]|$)'
+          status=0
+          git grep -nEi "$hex_literal" -- "$backend/" || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error::AVerMedia opcode audit found forbidden tokens or could not complete."
+            exit 1
+          fi
+          python3 tools/check_hardware_safety.py
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build pkg-config \
+            qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript \
+            qml6-module-qtmultimedia \
+            libusb-1.0-0-dev libavformat-dev libavcodec-dev libavutil-dev \
+            libswscale-dev libswresample-dev libobs-dev libsimde-dev
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON -DREJECTED_BUILD_OBS_PLUGIN=ON
+      - name: Build
+        run: |
+          cmake --build build --target rejected obs-rejected
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  windows:
+    name: Windows (MSVC x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+      - name: Install libusb, FFmpeg, and pkg-config
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install libusb:x64-windows ffmpeg:x64-windows pkgconf:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vcpkgPrefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
+          "PKG_CONFIG_EXECUTABLE=$vcpkgPrefix/tools/pkgconf/pkgconf.exe" >> $env:GITHUB_ENV
+          "PKG_CONFIG_PATH=$vcpkgPrefix/lib/pkgconfig;$vcpkgPrefix/share/pkgconfig" >> $env:GITHUB_ENV
+          "$vcpkgPrefix/bin" >> $env:GITHUB_PATH
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            "-DPKG_CONFIG_EXECUTABLE=$env:PKG_CONFIG_EXECUTABLE" `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Stage portable package
+        shell: pwsh
+        run: |
+          cmake --install build --config Release --prefix stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          windeployqt --release --qmldir src/ui/qml stage/bin/rejected.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll" stage/bin/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: REjected-windows-x64
+          path: stage/
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, arch: arm64 }
+          - { runner: macos-15-intel, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install dependencies
+        run: brew install ninja pkgconf qt@6 libusb ffmpeg
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt@6)" \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rejected-core-${{ matrix.arch }}
+          path: build/src/core/librejected_core.a
+          if-no-files-found: error
+
+  macos-universal:
+    name: macOS universal core
+    runs-on: macos-latest
+    needs: macos
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rejected-core-*
+          path: slices
+      - name: Assemble and verify the universal archive
+        run: |
+          lipo -create slices/rejected-core-arm64/librejected_core.a \
+            slices/rejected-core-x86_64/librejected_core.a -output librejected_core.a
+          lipo -verify_arch arm64 x86_64 librejected_core.a
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rejected-core-macos-universal
+          path: librejected_core.a
+          if-no-files-found: error
