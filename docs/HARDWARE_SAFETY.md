@@ -20,6 +20,10 @@ If the read is unsupported or fails, report the counters as unavailable. Do not
 retry with authentication, use the observed counters to change initialization,
 or expose unrelated configuration data in diagnostic exports.
 
+For CV710 and GC550 hardware verification, where the read-only diagnostic is
+available, compare these counters before and after repeated initialization on
+an approved revision. The counter values must stay identical.
+
 ## Firmware, flash, and revisions
 
 - Use only model-specific initialization sequences that have been audited. Examine
