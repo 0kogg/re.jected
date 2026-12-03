@@ -61,6 +61,13 @@ elseif(WIN32)
         COMMENT "Copying Windows WinUSB driver INF"
     )
     install(FILES "${rejected_winusb_inf}" DESTINATION "${CMAKE_INSTALL_BINDIR}/drivers")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/rejected.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
+    install(FILES "${rejected_icons_dir}/rejected-icon.svg"
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps")
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/60-rejected-avermedia.rules"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/rejected/udev")
 endif()
 
 install(TARGETS rejected RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)

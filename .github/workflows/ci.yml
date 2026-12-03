@@ -55,6 +55,40 @@ jobs:
           cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Package AppImage
+        if: matrix.compiler.cc == 'gcc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DESTDIR="$PWD/AppDir" cmake --install build --prefix /usr
+          rm -rf AppDir/usr/lib*/obs-plugins AppDir/usr/lib*/*/obs-plugins
+          curl -fsSL -o linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSL -o linuxdeploy-plugin-qt-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export QMAKE="$(command -v qmake6 || find /usr/lib/qt6/bin /usr/bin -maxdepth 1 -name 'qmake*' | head -n1)"
+          export QML_SOURCES_PATHS="$GITHUB_WORKSPACE/src/ui/qml"
+          export ARCH=x86_64
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --desktop-file AppDir/usr/share/applications/rejected.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/rejected-icon.svg \
+            --plugin qt \
+            --output appimage
+          mkdir -p dist-linux
+          find . -maxdepth 1 -name '*.AppImage' ! -name 'linuxdeploy*' -exec mv {} dist-linux/ \;
+          appimage=$(find dist-linux -maxdepth 1 -name '*.AppImage' | head -n1)
+          test -n "$appimage"
+          mv "$appimage" dist-linux/REjected-x86_64.AppImage
+          cp packaging/linux/60-rejected-avermedia.rules dist-linux/
+      - uses: actions/upload-artifact@v7
+        if: matrix.compiler.cc == 'gcc'
+        with:
+          name: REjected-linux-x86_64
+          path: dist-linux/
+          if-no-files-found: error
 
   windows:
     name: Windows (MSVC x64)
@@ -136,11 +170,26 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt@6)" \
             -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
-            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON
+            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON -DREJECTED_REQUIRE_NATIVE_DEPS=ON
       - name: Build
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Package macOS DMG
+        run: |
+          set -euo pipefail
+          cmake --install build --prefix stage
+          test -d stage/rejected.app
+          "$(brew --prefix qt@6)/bin/macdeployqt" stage/rejected.app -qmldir=src/ui/qml -always-overwrite
+          codesign --force --deep --sign - stage/rejected.app
+          mkdir -p dist-macos
+          hdiutil create -volname "REjected" -srcfolder stage/rejected.app -ov -format UDZO \
+            "dist-macos/REjected-macos-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: REjected-macos-${{ matrix.arch }}
+          path: dist-macos/REjected-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: rejected-core-${{ matrix.arch }}

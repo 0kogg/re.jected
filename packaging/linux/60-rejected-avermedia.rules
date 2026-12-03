@@ -1,0 +1,3 @@
+# Grant logged-in desktop users access to AVerMedia USB capture hardware for libusb direct capture.
+# Install: sudo cp 60-rejected-avermedia.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
+SUBSYSTEM=="usb", ATTR{idVendor}=="07ca", TAG+="uaccess", MODE="0660"

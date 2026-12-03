@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RE:jected
+GenericName=Capture Utility
+Comment=Userspace AVerMedia and UVC video capture, preview, recording, and streaming
+Exec=rejected
+Icon=rejected-icon
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+StartupWMClass=rejected
