@@ -77,37 +77,98 @@ ApplicationWindow {
                 }
             }
 
-            StackLayout {
+            Item {
+                id: pageHost
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: window.currentPage
+                clip: true
 
                 CaptureView {
+                    anchors.fill: parent
                     controller: app
                     fullscreen: app.fullscreen
+                    opacity: window.currentPage === 0 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 0 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 RecordingsView {
+                    anchors.fill: parent
                     controller: app
+                    opacity: window.currentPage === 1 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 1 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                     onNavigateRequested: (index) => {
                         window.currentPage = index
                     }
                 }
 
                 DevicesView {
+                    anchors.fill: parent
                     controller: app
+                    opacity: window.currentPage === 2 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 2 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 DiagnosticsView {
+                    anchors.fill: parent
                     controller: app
+                    opacity: window.currentPage === 3 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 3 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 SettingsView {
+                    anchors.fill: parent
                     controller: app
+                    opacity: window.currentPage === 4 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 4 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 AboutView {
+                    anchors.fill: parent
                     controller: app
+                    opacity: window.currentPage === 5 ? 1 : 0
+                    visible: opacity > 0
+                    y: window.currentPage === 5 ? 0 : 8
+                    Behavior on opacity {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+                    }
                 }
             }
         }

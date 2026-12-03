@@ -152,6 +152,14 @@ Item {
                     padding: 14
                     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+                    enter: Transition {
+                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                    }
+                    exit: Transition {
+                        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                    }
+
                     background: Rectangle {
                         color: Theme.darkMode ? "#16181D" : Theme.surface
                         radius: Theme.radiusMd
@@ -595,6 +603,11 @@ Item {
                     onClicked: if (root.controller) root.controller.toggleRecording()
                 }
 
+                scale: recordMouse.pressed && root.ready ? 0.96 : 1.0
+                Behavior on scale {
+                    NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                }
+
                 opacity: root.ready ? 1 : 0.45
             }
 
@@ -662,6 +675,11 @@ Item {
                     }
                 }
 
+                scale: streamMouse.pressed && root.ready ? 0.96 : 1.0
+                Behavior on scale {
+                    NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                }
+
                 opacity: root.ready ? 1 : 0.45
 
                 Popup {
@@ -673,6 +691,14 @@ Item {
                     width: 390
                     x: (streamButton.width - width) / 2
                     y: -height - 10
+
+                    enter: Transition {
+                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                    }
+                    exit: Transition {
+                        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                    }
 
                     background: Rectangle {
                         radius: Theme.radiusMd

@@ -50,7 +50,11 @@ Item {
                     ? Theme.accent
                     : (tileMouse.containsMouse && root.enabled ? Theme.border : Theme.borderSoft)
                 opacity: root.enabled ? (present ? 1.0 : 0.72) : 0.55
+                scale: tileMouse.pressed && root.enabled ? 0.97 : (tileMouse.containsMouse && root.enabled ? 1.015 : 1.0)
 
+                Behavior on scale {
+                    NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+                }
                 Behavior on color {
                     ColorAnimation { duration: Theme.durationFast }
                 }

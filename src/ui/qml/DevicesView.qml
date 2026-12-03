@@ -18,23 +18,36 @@ Item {
     readonly property var activeDevice: controller && controller.currentDeviceIndex >= 0
         ? controller.devices[controller.currentDeviceIndex] : null
 
-    ColumnLayout {
+    Flickable {
+        id: flick
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 0
+        contentWidth: width
+        contentHeight: mainColumn.implicitHeight + 8
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        PageHeader {
-            Layout.fillWidth: true
-            title: "Devices"
-            subtitle: "Hardware compatibility by operating system"
-
-            AppButton {
-                text: "Rescan devices"
-                iconName: "refresh"
-                compact: true
-                onClicked: if (root.controller) root.controller.refreshDevices()
-            }
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
         }
+
+        ColumnLayout {
+            id: mainColumn
+            width: flick.width - 10
+            spacing: 0
+
+            PageHeader {
+                Layout.fillWidth: true
+                title: "Devices"
+                subtitle: "Hardware & drivers"
+
+                AppButton {
+                    text: "Rescan devices"
+                    iconName: "refresh"
+                    compact: true
+                    onClicked: if (root.controller) root.controller.refreshDevices()
+                }
+            }
 
         Item { Layout.preferredHeight: 16 }
 
@@ -91,8 +104,8 @@ Item {
 
         SectionCard {
             Layout.fillWidth: true
-            title: "Windows WinUSB driver setup"
-            subtitle: "AT88-free cv710userspace USB engine is built into RE:jected. On Windows, bind WinUSB once and never touch AVerMedia's bloatware again."
+            title: "Windows WinUSB driver"
+            subtitle: "AT88-free cv710userspace built in — Windows only needs inbox WinUSB bound."
             iconName: "devices"
 
             RowLayout {
@@ -132,8 +145,7 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 280
+            Layout.preferredHeight: Math.max(300, deviceTable.contentHeight + 44)
             radius: Theme.radiusMd
             color: Theme.surface
             border.width: 1
@@ -226,12 +238,9 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
+                    interactive: false
                     boundsBehavior: Flickable.StopAtBounds
                     model: root.controller ? root.controller.compatibility : []
-
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
-                    }
 
                     delegate: Rectangle {
                         id: deviceRow
@@ -362,75 +371,6 @@ Item {
                 }
             }
         }
-
-        Item { Layout.preferredHeight: 14 }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 76
-            radius: Theme.radiusMd
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.withAlpha(Theme.warning, 0.28)
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: 3
-                radius: 1.5
-                color: Theme.warning
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 12
-
-                Rectangle {
-                    Layout.preferredWidth: 34
-                    Layout.preferredHeight: 34
-                    radius: Theme.radiusSm
-                    color: Theme.warningSoft
-
-                    Image {
-                        anchors.centerIn: parent
-                        source: Theme.icon("shield")
-                        sourceSize.width: 17
-                        sourceSize.height: 17
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 3
-
-                    Text {
-                        text: "Hardware safety policy"
-                        color: Theme.textPrimary
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontBase
-                        font.weight: Theme.weightSemiBold
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "No blind authentication replay · no firmware writes or flash erases during capture · unknown hardware revisions are rejected instead of guessed."
-                        color: Theme.textMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fontXs
-                        wrapMode: Text.WordWrap
-                        lineHeight: 1.25
-                    }
-                }
-
-                StatusBadge {
-                    tone: "warning"
-                    label: "READ-ONLY INIT"
-                    compact: true
-                }
-            }
         }
     }
 }

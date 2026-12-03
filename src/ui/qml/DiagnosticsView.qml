@@ -27,9 +27,9 @@ Item {
             tone: controller && controller.droppedFrames > 0 ? "warning" : "default"
         },
         {
-            label: "AUTH COUNTERS",
-            value: controller && controller.authCountersRead ? "READ-ONLY" : "NOT READ",
-            detail: "informational only",
+            label: "AT88SC",
+            value: controller && controller.authCountersRead ? "READ" : "IDLE",
+            detail: "EEPROM counters",
             tone: controller && controller.authCountersRead ? "success" : "muted"
         }
     ]
@@ -213,43 +213,9 @@ Item {
                     Layout.fillWidth: true
                     Layout.columnSpan: diagnosticGrid.columns
                     Layout.alignment: Qt.AlignTop
-                    title: "Authentication counters"
-                    subtitle: "AT88SC config zone · informational only · never blocks capture"
+                    title: "AT88SC counters"
+                    subtitle: ""
                     iconName: "lock"
-                    borderColor: Theme.withAlpha(Theme.warning, 0.30)
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: noteRow.implicitHeight + 24
-                        radius: Theme.radiusSm
-                        color: Theme.warningSoft
-                        border.width: 1
-                        border.color: Theme.withAlpha(Theme.warning, 0.20)
-
-                        RowLayout {
-                            id: noteRow
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 10
-
-                            Image {
-                                source: Theme.icon("shield")
-                                sourceSize.width: 18
-                                sourceSize.height: 18
-                                Layout.alignment: Qt.AlignTop
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Read-only by contract. Querying never opens a write path and never consumes an authentication attempt. Capture continues regardless of the result, and RE:jected never replays recorded authentication transactions."
-                                color: Theme.textSecondary
-                                font.family: Theme.fontUi
-                                font.pixelSize: Theme.fontXs
-                                wrapMode: Text.WordWrap
-                                lineHeight: 1.35
-                            }
-                        }
-                    }
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -257,8 +223,8 @@ Item {
 
                         AppButton {
                             text: root.controller && root.controller.authCountersRead
-                                  ? "Refresh Counters (Read-Only)"
-                                  : "Read Counters (Read-Only)"
+                                  ? "Refresh AT88SC"
+                                  : "Read AT88SC"
                             iconName: "lock"
                             compact: true
                             onClicked: if (root.controller) root.controller.readAuthCounters()
@@ -270,8 +236,7 @@ Item {
                             color: Theme.textMuted
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontXs
-                            wrapMode: Text.WordWrap
-                            lineHeight: 1.3
+                            elide: Text.ElideRight
                         }
                     }
 

@@ -638,7 +638,7 @@ void CaptureSessionHost::openSelectedDevice()
     m_captureFailed = false;
     m_diagnostics = {};
     clearPreview();
-    m_controller->setLiveAuthCounters({}, QStringLiteral("Read-only counters have not been queried."));
+    m_controller->setLiveAuthCounters({}, QStringLiteral("Not queried"));
     publishDiagnostics();
     QMetaObject::invokeMethod(m_backendContext, [this, selected] {
         m_engine.close();
@@ -699,7 +699,7 @@ void CaptureSessionHost::stopCapture()
     m_captureBusy = true;
     m_captureFailed = false;
     clearPreview();
-    m_controller->setLiveAuthCounters({}, QStringLiteral("Read-only counters have not been queried."));
+    m_controller->setLiveAuthCounters({}, QStringLiteral("Not queried"));
     publishDiagnostics();
     QMetaObject::invokeMethod(m_backendContext, [this] {
         m_engine.close();
@@ -1000,8 +1000,8 @@ void CaptureSessionHost::readAuthCounters()
             if (m_captureBusy)
                 return;
             if (!counters || !counters->readable) {
-                const auto message = counters ? QStringLiteral("The read-only counter query failed.")
-                    : QStringLiteral("Read-only counters are unavailable for the active device.");
+                const auto message = counters ? QStringLiteral("AT88SC query failed")
+                    : QStringLiteral("Unavailable for active device");
                 m_controller->setLiveAuthCounters({}, message);
                 return;
             }
@@ -1013,7 +1013,7 @@ void CaptureSessionHost::readAuthCounters()
                 diagnosticRow(QStringLiteral("Password set 1"), QString::number(counters->pwSet1)),
                 diagnosticRow(QStringLiteral("Password set 2"), QString::number(counters->pwSet2)),
                 diagnosticRow(QStringLiteral("Password set 4"), QString::number(counters->pwSet4)),
-            }, QStringLiteral("Read-only counter query complete."));
+            }, QStringLiteral("Read-only"));
         }, Qt::QueuedConnection);
     }, Qt::QueuedConnection);
 }

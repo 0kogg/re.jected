@@ -140,7 +140,7 @@ void AppController::attachCaptureEngine(rejected::core::CaptureEngine *engine)
                        QStringLiteral("No link"), unavailable, unavailable,
                        unavailable, unavailable, 0, 0, false, true, {}});
         setLiveDiagnostics({});
-        setLiveAuthCounters({}, QStringLiteral("Read-only counters have not been queried."));
+        setLiveAuthCounters({}, QStringLiteral("Not queried"));
         pushAudioLevels(kMinDb, kMinDb);
     } else {
         m_captureRunning = false;
@@ -865,13 +865,11 @@ void AppController::readAuthCounters()
     m_lastAuthRead = QDateTime::currentDateTime();
 
     buildAuthCounters();
-    m_authCounterStatus = QStringLiteral(
-        "Read-only query complete — %1 counter read(s). Zero attempts consumed; "
-        "capture is unaffected.").arg(m_authReadCount);
+    m_authCounterStatus = QStringLiteral("%1 read(s)").arg(m_authReadCount);
 
     emit authCountersChanged();
     emit messageRequested(
-        QStringLiteral("AT88SC counters read (read-only). Capture unaffected."),
+        QStringLiteral("AT88SC counters read."),
         QStringLiteral("success"));
 }
 
@@ -1188,9 +1186,7 @@ void AppController::buildAuthCounters()
     };
 
     if (m_authCounterStatus.isEmpty()) {
-        m_authCounterStatus = QStringLiteral(
-            "Read-only by design. Querying never blocks capture and never consumes "
-            "an authentication attempt.");
+        m_authCounterStatus = QStringLiteral("Not queried");
     }
 }
 

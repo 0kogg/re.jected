@@ -13,6 +13,11 @@ Rectangle {
     implicitWidth: contentRow.implicitWidth + (compact ? 20 : 26)
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.42
+    scale: mouse.pressed && enabled ? 0.96 : 1.0
+
+    Behavior on scale {
+        NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+    }
 
     readonly property bool hovered: mouse.containsMouse && enabled
     readonly property bool primary: variant === "primary"
