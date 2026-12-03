@@ -6,10 +6,13 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 
 #include <memory>
+#include <optional>
+#include <vector>
 
 class AppController;
 class QAudioSink;
@@ -18,11 +21,17 @@ class QIODevice;
 class CaptureSessionHost final : public QObject
 {
 public:
-    explicit CaptureSessionHost(AppController &controller);
+    explicit CaptureSessionHost(AppController &controller,
+                                QString rhiName = QStringLiteral("GPU"));
     ~CaptureSessionHost() override;
 
+    void setRhiName(const QString &rhiName);
+
 private:
+    void probeHardwareAcceleration();
+    void updateHardwareAccelText();
     void refreshDevices(bool requested = false);
+    void applyTransportGrouping();
     void publishDevices();
     void selectDevice(int index);
     void startCapture();
@@ -37,6 +46,7 @@ private:
     void publishDiagnostics();
     void exportDiagnostics();
     void readAuthCounters();
+    void installWindowsDriver();
 
     void startRecording();
     void stopRecording();
@@ -56,7 +66,12 @@ private:
     std::unique_ptr<QThread> m_remuxThread;
     std::unique_ptr<QAudioSink> m_audioSink;
     QIODevice *m_audioOutput{};
+    std::vector<rejected::core::DeviceDescriptor> m_rawDevices;
     std::vector<rejected::core::DeviceDescriptor> m_devices;
+    std::vector<std::optional<rejected::core::DeviceDescriptor>> m_fallbacks;
+    QStringList m_slotTags;
+    QString m_rhiName{QStringLiteral("GPU")};
+    QStringList m_hwEncoders;
     rejected::core::CaptureEngine::VideoFramePtr m_lastFrame;
     rejected::core::DiagnosticsSnapshot m_diagnostics;
     int m_selectedIndex{-1};

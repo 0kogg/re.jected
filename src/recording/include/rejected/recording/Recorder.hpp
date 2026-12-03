@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace rejected::recording {
 
@@ -42,6 +43,7 @@ public:
     Recorder& operator=(const Recorder&) = delete;
 
     static bool isAvailable() noexcept;
+    static std::vector<std::string> probeHardwareEncoders();
 
     // Serialize operations on the recording consumer thread. Capture callbacks should queue
     // frames for that consumer so encoding or disk writes cannot stall capture.

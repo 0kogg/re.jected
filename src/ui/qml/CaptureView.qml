@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -237,6 +239,62 @@ Item {
             }
 
             Item { Layout.fillWidth: true }
+
+            Rectangle {
+                visible: !root.fullscreen
+                Layout.preferredWidth: scaleRow.implicitWidth + 6
+                Layout.preferredHeight: 32
+                radius: Theme.radiusSm
+                color: Theme.surfaceSunken
+                border.width: 1
+                border.color: Theme.border
+
+                RowLayout {
+                    id: scaleRow
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+
+                    Repeater {
+                        model: [
+                            { label: "100%", value: "Native" },
+                            { label: "50%", value: "Half" },
+                            { label: "25%", value: "Quarter" }
+                        ]
+
+                        Rectangle {
+                            id: scalePill
+                            required property var modelData
+                            readonly property bool selected: root.controller
+                                && root.controller.previewScale === scalePill.modelData.value
+                            Layout.preferredWidth: scaleLabel.implicitWidth + 14
+                            Layout.fillHeight: true
+                            radius: 4
+                            color: scalePill.selected ? Theme.surface : "transparent"
+                            border.width: scalePill.selected ? 1 : 0
+                            border.color: Theme.border
+
+                            Text {
+                                id: scaleLabel
+                                anchors.centerIn: parent
+                                text: scalePill.modelData.label
+                                color: scalePill.selected ? Theme.textPrimary : Theme.textMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontMicro
+                                font.weight: scalePill.selected ? Theme.weightMedium : Theme.weightRegular
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (root.controller) {
+                                    root.controller.setPreviewScale(scalePill.modelData.value)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Item { Layout.preferredHeight: root.fullscreen ? 0 : 14 }
@@ -361,54 +419,6 @@ Item {
                             ctx.moveTo(0, y)
                             ctx.lineTo(w, y)
                             ctx.stroke()
-                        }
-                    }
-                }
-
-                // Top scrim keeps the LIVE pill legible over bright frames.
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 72
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#73000000" }
-                        GradientStop { position: 1.0; color: "#00000000" }
-                    }
-                }
-
-                Rectangle {
-                    visible: root.live
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.margins: 14
-                    height: 30
-                    width: liveRow.implicitWidth + 22
-                    radius: Theme.radiusSm
-                    color: "#A6000000"
-                    border.width: 1
-                    border.color: "#26FFFFFF"
-
-                    Row {
-                        id: liveRow
-                        anchors.centerIn: parent
-                        spacing: 7
-
-                        Rectangle {
-                            width: 7
-                            height: 7
-                            radius: 3.5
-                            color: Theme.success
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Text {
-                            text: "LIVE"
-                            color: "#F0F0F4"
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.fontMicro
-                            font.weight: Theme.weightMedium
-                            font.letterSpacing: 1.5
                         }
                     }
                 }

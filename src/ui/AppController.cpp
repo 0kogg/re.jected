@@ -247,6 +247,24 @@ void AppController::setRecordingSpace(qint64 bytes)
     }
 }
 
+void AppController::setHardwareAccelText(const QString &text)
+{
+    const QString normalized = text.trimmed();
+    if (m_hardwareAccelText == normalized)
+        return;
+    m_hardwareAccelText = normalized;
+    emit hardwareAccelChanged();
+}
+
+void AppController::setWindowsDriverStatus(const QString &status)
+{
+    const QString normalized = status.trimmed();
+    if (m_windowsDriverStatus == normalized)
+        return;
+    m_windowsDriverStatus = normalized;
+    emit windowsDriverStatusChanged();
+}
+
 // ── Ingestion ───────────────────────────────────────────────────────────────
 
 void AppController::setVideoSink(QVideoSink *sink)
@@ -866,13 +884,9 @@ void AppController::buildDevices()
 
     m_devices = {
         makeDevice(QStringLiteral("ExtremeCap U3"), QStringLiteral("CV710"),
-                   QStringLiteral("07CA:0710"), QStringLiteral("avermedia-lgx"),
-                   QStringLiteral("Direct USB"), QStringLiteral("product-cv710"), true,
-                   QStringLiteral("Connected")),
-        makeDevice(QStringLiteral("ExtremeCap U3 (Kernel V4L2)"), QStringLiteral("CV710"),
                    QStringLiteral("07CA:0710"), QStringLiteral("native"),
-                   QStringLiteral("Kernel V4L2"), QStringLiteral("product-cv710"), false,
-                   QStringLiteral("Not detected")),
+                   QStringLiteral("Kernel V4L2 · Direct USB fallback"), QStringLiteral("product-cv710"), true,
+                   QStringLiteral("Connected")),
         makeDevice(QStringLiteral("Live Gamer Extreme"), QStringLiteral("GC550"),
                    QStringLiteral("07CA:4710"), QStringLiteral("avermedia-lgx"),
                    QStringLiteral("Direct USB"), QStringLiteral("product-gc550"), false,
@@ -987,7 +1001,8 @@ void AppController::buildDiagnostics()
                       m_droppedFrames == 0 ? QStringLiteral("success") : QStringLiteral("warning")),
         diagnosticRow(QStringLiteral("Buffer overruns"), QStringLiteral("0"),
                       QStringLiteral("success")),
-        diagnosticRow(QStringLiteral("Preview route"), QStringLiteral("QVideoSink → GPU")),
+        diagnosticRow(QStringLiteral("Preview route"),
+                      QStringLiteral("%1 · %2").arg(m_previewScale, m_hardwareAccelText)),
     };
 
     QVariantList audioRows = {
@@ -1083,6 +1098,37 @@ void AppController::setAnimationsEnabled(bool enabled)
     emit animationsEnabledChanged();
 }
 
+void AppController::setPreviewScale(const QString &scale)
+{
+    const QString normalized = scale.trimmed();
+    if (normalized != QStringLiteral("Native") && normalized != QStringLiteral("Half")
+        && normalized != QStringLiteral("Quarter")) {
+        return;
+    }
+    if (m_previewScale == normalized)
+        return;
+    m_previewScale = normalized;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("preview/scale"), m_previewScale);
+    emit previewScaleChanged();
+}
+
+void AppController::setCv710Transport(const QString &mode)
+{
+    const QString normalized = mode.trimmed();
+    if (normalized != QStringLiteral("Auto (V4L2 first)")
+        && normalized != QStringLiteral("Kernel V4L2")
+        && normalized != QStringLiteral("Direct USB")) {
+        return;
+    }
+    if (m_cv710Transport == normalized)
+        return;
+    m_cv710Transport = normalized;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("capture/cv710Transport"), m_cv710Transport);
+    emit cv710TransportChanged();
+}
+
 void AppController::setRecordingContainer(const QString &container)
 {
     const QString normalized = container.trimmed().toUpper();
@@ -1172,10 +1218,27 @@ void AppController::setAutoRemux(bool enabled)
     emit autoRemuxChanged();
 }
 
+void AppController::installWindowsDriver()
+{
+    if (m_engine) {
+        emit windowsDriverInstallRequested();
+        return;
+    }
+#ifdef Q_OS_WIN
+    emit windowsDriverInstallRequested();
+#else
+    emit messageRequested(
+        QStringLiteral("WinUSB driver setup is Windows-only. On Linux, V4L2 or libusb works directly."),
+        QStringLiteral("info"));
+#endif
+}
+
 void AppController::restoreDefaults()
 {
     setThemeDark(true);
     setAnimationsEnabled(true);
+    setPreviewScale(QStringLiteral("Native"));
+    setCv710Transport(QStringLiteral("Auto (V4L2 first)"));
     setRecordingContainer(QStringLiteral("MKV"));
     setEncoder(QStringLiteral("Auto"));
     setVideoCodec(QStringLiteral("H.264"));
@@ -1183,7 +1246,7 @@ void AppController::restoreDefaults()
     setOutputFolder(defaultOutputFolder());
     setCrashResistant(true);
     setAutoRemux(true);
-    emit messageRequested(QStringLiteral("Preferences restored to defaults."),
+    emit messageRequested(QStringLiteral("Defaults restored."),
                           QStringLiteral("info"));
 }
 
@@ -1221,6 +1284,18 @@ void AppController::loadSettings()
 
     m_themeDark = settings.value(QStringLiteral("appearance/dark"), true).toBool();
     m_animationsEnabled = settings.value(QStringLiteral("appearance/animations"), true).toBool();
+    m_previewScale = settings.value(QStringLiteral("preview/scale"), QStringLiteral("Native")).toString();
+    if (m_previewScale != QStringLiteral("Native") && m_previewScale != QStringLiteral("Half")
+        && m_previewScale != QStringLiteral("Quarter")) {
+        m_previewScale = QStringLiteral("Native");
+    }
+    m_cv710Transport = settings.value(QStringLiteral("capture/cv710Transport"),
+                                      QStringLiteral("Auto (V4L2 first)")).toString();
+    if (m_cv710Transport != QStringLiteral("Auto (V4L2 first)")
+        && m_cv710Transport != QStringLiteral("Kernel V4L2")
+        && m_cv710Transport != QStringLiteral("Direct USB")) {
+        m_cv710Transport = QStringLiteral("Auto (V4L2 first)");
+    }
     m_monitorVolume = std::clamp(
         settings.value(QStringLiteral("audio/monitorVolume"), 0.72).toDouble(), 0.0, 1.0);
 

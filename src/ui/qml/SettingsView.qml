@@ -41,7 +41,7 @@ Item {
             PageHeader {
                 Layout.fillWidth: true
                 title: "Settings"
-                subtitle: "Appearance, recording defaults and crash safety"
+                subtitle: "Hardware acceleration, capture transport and recording"
 
                 AppButton {
                     text: "Restore defaults"
@@ -225,8 +225,102 @@ Item {
                     SectionCard {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        title: "Your machine, your rules"
-                        subtitle: "No telemetry leaves this computer. No account is required."
+                        title: "Capture & preview"
+                        subtitle: "V4L2 preference and preview downscaling."
+                        iconName: "capture"
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "CV710 backend"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Auto uses kernel V4L2 when bound, otherwise direct USB."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            AppComboBox {
+                                Layout.preferredWidth: 184
+                                model: [ "Auto (V4L2 first)", "Kernel V4L2", "Direct USB" ]
+                                currentIndex: root.controller
+                                              ? Math.max(0, [ "Auto (V4L2 first)", "Kernel V4L2", "Direct USB" ]
+                                                         .indexOf(root.controller.cv710Transport))
+                                              : 0
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.setCv710Transport(textAt(index))
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Preview scale"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Downscales preview uploads only. Recording stays native."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            AppComboBox {
+                                Layout.preferredWidth: 150
+                                model: [ "Native", "Half", "Quarter" ]
+                                currentIndex: root.controller
+                                              ? Math.max(0, [ "Native", "Half", "Quarter" ]
+                                                         .indexOf(root.controller.previewScale))
+                                              : 0
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.setPreviewScale(textAt(index))
+                                }
+                            }
+                        }
+                    }
+
+                    SectionCard {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        title: "No bullshit guarantee"
+                        subtitle: "Local only. No accounts, no telemetry, no AT88SC fuse burns."
                         iconName: "shield"
 
                         ColumnLayout {
@@ -235,10 +329,9 @@ Item {
 
                             Repeater {
                                 model: [
-                                    "Zero telemetry and zero analytics",
-                                    "No accounts, no sign-in, no cloud",
-                                    "No advertisements, ever",
-                                    "Read-only diagnostics by default"
+                                    "Zero telemetry or phone-home crap",
+                                    "AT88SC DRM stripped out — never touches chip counters",
+                                    "No accounts, no logins, no upsells"
                                 ]
 
                                 RowLayout {
@@ -360,6 +453,44 @@ Item {
                                     if (root.controller)
                                         root.controller.setEncoder(model[index])
                                 }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: "Hardware accel"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Active GPU RHI and detected FFmpeg hardware encoders."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            StatusBadge {
+                                tone: "accent"
+                                label: root.controller ? root.controller.hardwareAccelText : "GPU preview"
                             }
                         }
 

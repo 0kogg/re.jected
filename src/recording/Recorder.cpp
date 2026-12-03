@@ -283,21 +283,24 @@ CodecPtr openVideoEncoder(const RecordingOptions& options, bool globalHeader, st
         EncoderCandidate{"h264_nvenc", AV_PIX_FMT_NV12},
         EncoderCandidate{"h264_videotoolbox", AV_PIX_FMT_NV12},
         EncoderCandidate{"h264_vaapi", AV_PIX_FMT_VAAPI},
+        EncoderCandidate{"h264_qsv", AV_PIX_FMT_NV12},
+        EncoderCandidate{"h264_amf", AV_PIX_FMT_NV12},
         EncoderCandidate{"h264_mf", AV_PIX_FMT_NV12},
         EncoderCandidate{"libx264", AV_PIX_FMT_YUV420P},
         EncoderCandidate{"libopenh264", AV_PIX_FMT_YUV420P},
     };
     if (options.codec == VideoCodec::HEVC) {
         candidates = {{{"hevc_nvenc", AV_PIX_FMT_NV12}, {"hevc_videotoolbox", AV_PIX_FMT_NV12},
-                       {"hevc_vaapi", AV_PIX_FMT_VAAPI}, {"hevc_mf", AV_PIX_FMT_NV12},
+                       {"hevc_vaapi", AV_PIX_FMT_VAAPI}, {"hevc_qsv", AV_PIX_FMT_NV12},
+                       {"hevc_amf", AV_PIX_FMT_NV12}, {"hevc_mf", AV_PIX_FMT_NV12},
                        {"libx265", AV_PIX_FMT_YUV420P}, {nullptr, AV_PIX_FMT_NONE}}};
     } else if (options.codec == VideoCodec::FFV1) {
         candidates = {};
-        candidates[4] = {"ffv1", losslessFormat(options.pixelFormat)};
+        candidates[6] = {"ffv1", losslessFormat(options.pixelFormat)};
     }
 
     const auto fps = av_d2q(options.fps, 100'000);
-    for (std::size_t i = options.preferHardware ? 0 : 4; i < candidates.size(); ++i) {
+    for (std::size_t i = options.preferHardware ? 0 : 6; i < candidates.size(); ++i) {
         const auto& candidate = candidates[i];
         if (!candidate.name) {
             continue;
@@ -617,6 +620,34 @@ bool Recorder::isAvailable() noexcept {
 #else
     return false;
 #endif
+}
+
+std::vector<std::string> Recorder::probeHardwareEncoders() {
+    std::vector<std::string> found;
+#ifdef REJECTED_HAVE_FFMPEG
+    constexpr std::array hwNames{
+        "h264_nvenc",
+        "h264_videotoolbox",
+        "h264_vaapi",
+        "h264_qsv",
+        "h264_amf",
+        "h264_mf",
+    };
+    for (const char* name : hwNames) {
+        if (!avcodec_find_encoder_by_name(name)) {
+            continue;
+        }
+        if (std::string_view(name) == "h264_vaapi") {
+            AVBufferRef* ref = nullptr;
+            if (av_hwdevice_ctx_create(&ref, AV_HWDEVICE_TYPE_VAAPI, nullptr, nullptr, 0) < 0) {
+                continue;
+            }
+            av_buffer_unref(&ref);
+        }
+        found.emplace_back(name);
+    }
+#endif
+    return found;
 }
 
 bool Recorder::start(const RecordingOptions& options) {

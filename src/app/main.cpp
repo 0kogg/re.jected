@@ -6,12 +6,38 @@
 #include <QQmlApplicationEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 
 #include <cstdlib>
 
 #ifdef REJECTED_STATIC_UI_PLUGIN
 Q_IMPORT_QML_PLUGIN(REjected_UIPlugin)
 #endif
+
+namespace {
+
+QString graphicsApiName(QSGRendererInterface::GraphicsApi api)
+{
+    switch (api) {
+    case QSGRendererInterface::OpenGL:
+        return QStringLiteral("OpenGL");
+    case QSGRendererInterface::Vulkan:
+        return QStringLiteral("Vulkan");
+    case QSGRendererInterface::Direct3D11:
+        return QStringLiteral("D3D11");
+    case QSGRendererInterface::Direct3D12:
+        return QStringLiteral("D3D12");
+    case QSGRendererInterface::Metal:
+        return QStringLiteral("Metal");
+    case QSGRendererInterface::Software:
+        return QStringLiteral("Software RHI");
+    default:
+        return QStringLiteral("GPU");
+    }
+}
+
+} // namespace
 
 int main(int argc, char *argv[])
 {
@@ -32,13 +58,21 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return EXIT_FAILURE;
 
-    auto *controller = engine.rootObjects().constFirst()
-        ->property("appController").value<AppController *>();
+    auto *rootObject = engine.rootObjects().constFirst();
+    auto *controller = rootObject->property("appController").value<AppController *>();
     if (!controller) {
         qCritical("Main did not expose its AppController.");
         return EXIT_FAILURE;
     }
 
-    CaptureSessionHost session(*controller);
+    CaptureSessionHost session(*controller, graphicsApiName(QQuickWindow::graphicsApi()));
+    if (auto *window = qobject_cast<QQuickWindow *>(rootObject)) {
+        QObject::connect(window, &QQuickWindow::sceneGraphInitialized, &session,
+                         [window, &session]() {
+                             if (auto *ri = window->rendererInterface())
+                                 session.setRhiName(graphicsApiName(ri->graphicsApi()));
+                         },
+                         Qt::QueuedConnection);
+    }
     return app.exec();
 }

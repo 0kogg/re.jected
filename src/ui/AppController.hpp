@@ -79,6 +79,9 @@ class AppController : public QObject
     Q_PROPERTY(bool themeDark READ themeDark NOTIFY themeDarkChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY animationsEnabledChanged)
     Q_PROPERTY(QString releaseChannel READ releaseChannel NOTIFY releaseChannelChanged)
+    Q_PROPERTY(QString previewScale READ previewScale NOTIFY previewScaleChanged)
+    Q_PROPERTY(QString cv710Transport READ cv710Transport NOTIFY cv710TransportChanged)
+    Q_PROPERTY(QString hardwareAccelText READ hardwareAccelText NOTIFY hardwareAccelChanged)
     Q_PROPERTY(QString recordingContainer READ recordingContainer NOTIFY recordingContainerChanged)
     Q_PROPERTY(QString encoder READ encoder NOTIFY encoderChanged)
     Q_PROPERTY(QString videoCodec READ videoCodec NOTIFY videoCodecChanged)
@@ -86,6 +89,8 @@ class AppController : public QObject
     Q_PROPERTY(QString outputFolder READ outputFolder NOTIFY outputFolderChanged)
     Q_PROPERTY(bool crashResistant READ crashResistant NOTIFY crashResistantChanged)
     Q_PROPERTY(bool autoRemux READ autoRemux NOTIFY autoRemuxChanged)
+    Q_PROPERTY(bool windowsPlatform READ windowsPlatform CONSTANT)
+    Q_PROPERTY(QString windowsDriverStatus READ windowsDriverStatus NOTIFY windowsDriverStatusChanged)
 
     // ── Diagnostics ────────────────────────────────────────────────────────
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
@@ -138,6 +143,9 @@ public:
     bool themeDark() const { return m_themeDark; }
     bool animationsEnabled() const { return m_animationsEnabled; }
     QString releaseChannel() const { return m_releaseChannel; }
+    QString previewScale() const { return m_previewScale; }
+    QString cv710Transport() const { return m_cv710Transport; }
+    QString hardwareAccelText() const { return m_hardwareAccelText; }
     QString recordingContainer() const { return m_recordingContainer; }
     QString encoder() const { return m_encoder; }
     QString videoCodec() const { return m_videoCodec; }
@@ -145,6 +153,12 @@ public:
     QString outputFolder() const { return m_outputFolder; }
     bool crashResistant() const { return m_crashResistant; }
     bool autoRemux() const { return m_autoRemux; }
+#ifdef Q_OS_WIN
+    bool windowsPlatform() const { return true; }
+#else
+    bool windowsPlatform() const { return false; }
+#endif
+    QString windowsDriverStatus() const { return m_windowsDriverStatus; }
 
     QVariantList diagnostics() const { return m_diagnostics; }
     QVariantList compatibility() const { return m_compatibility; }
@@ -187,6 +201,8 @@ public:
     void setLiveAuthCounters(QVariantList counters, const QString &status);
     void setLiveRecording(bool recording);
     void setRecordingSpace(qint64 bytes);
+    void setHardwareAccelText(const QString &text);
+    void setWindowsDriverStatus(const QString &status);
     void writeLiveDiagnosticsReport(const QJsonObject &snapshot);
 
 public slots:
@@ -232,6 +248,8 @@ public:
     // ── Preferences ────────────────────────────────────────────────────────
     Q_INVOKABLE void setThemeDark(bool dark);
     Q_INVOKABLE void setAnimationsEnabled(bool enabled);
+    Q_INVOKABLE void setPreviewScale(const QString &scale);
+    Q_INVOKABLE void setCv710Transport(const QString &mode);
     Q_INVOKABLE void setRecordingContainer(const QString &container);
     Q_INVOKABLE void setEncoder(const QString &encoder);
     Q_INVOKABLE void setVideoCodec(const QString &codec);
@@ -239,6 +257,7 @@ public:
     Q_INVOKABLE void setOutputFolder(const QString &folder);
     Q_INVOKABLE void setCrashResistant(bool enabled);
     Q_INVOKABLE void setAutoRemux(bool enabled);
+    Q_INVOKABLE void installWindowsDriver();
     Q_INVOKABLE void restoreDefaults();
 
     // ── Utilities ──────────────────────────────────────────────────────────
@@ -277,6 +296,9 @@ signals:
     void themeDarkChanged();
     void animationsEnabledChanged();
     void releaseChannelChanged();
+    void previewScaleChanged();
+    void cv710TransportChanged();
+    void hardwareAccelChanged();
     void recordingContainerChanged();
     void encoderChanged();
     void videoCodecChanged();
@@ -284,6 +306,8 @@ signals:
     void outputFolderChanged();
     void crashResistantChanged();
     void autoRemuxChanged();
+    void windowsDriverStatusChanged();
+    void windowsDriverInstallRequested();
     void diagnosticsChanged();
     void compatibilityChanged();
     void authCountersChanged();
@@ -355,6 +379,9 @@ private:
     bool m_themeDark = true;
     bool m_animationsEnabled = true;
     QString m_releaseChannel = QStringLiteral("INSIDER");
+    QString m_previewScale = QStringLiteral("Native");
+    QString m_cv710Transport = QStringLiteral("Auto (V4L2 first)");
+    QString m_hardwareAccelText = QStringLiteral("GPU preview");
     QString m_recordingContainer = QStringLiteral("MKV");
     QString m_encoder = QStringLiteral("Auto");
     QString m_videoCodec = QStringLiteral("H.264");
@@ -362,6 +389,7 @@ private:
     QString m_outputFolder;
     bool m_crashResistant = true;
     bool m_autoRemux = true;
+    QString m_windowsDriverStatus = QStringLiteral("Bundled WinUSB driver ready");
 
     // Diagnostics
     QVariantList m_diagnostics;

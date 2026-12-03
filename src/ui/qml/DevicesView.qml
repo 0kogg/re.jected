@@ -89,6 +89,47 @@ Item {
             Layout.preferredHeight: 14
         }
 
+        SectionCard {
+            Layout.fillWidth: true
+            title: "Windows WinUSB driver setup"
+            subtitle: "AT88-free cv710userspace USB engine is built into RE:jected. On Windows, bind WinUSB once and never touch AVerMedia's bloatware again."
+            iconName: "devices"
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                StatusBadge {
+                    tone: root.controller && root.controller.windowsPlatform ? "accent" : "success"
+                    dot: true
+                    label: root.controller ? root.controller.windowsDriverStatus : "Bundled WinUSB driver ready"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.controller && root.controller.windowsPlatform
+                          ? "Installs drivers/rejected-winusb.inf for CV710, GC550, and GC551 via Microsoft inbox WinUSB."
+                          : "Linux uses avmcv710 V4L2 by default with Direct USB fallback. Windows builds bundle rejected-winusb.inf."
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontXs
+                    wrapMode: Text.WordWrap
+                }
+
+                AppButton {
+                    text: root.controller && root.controller.windowsPlatform
+                          ? "Install WinUSB driver"
+                          : "Driver setup info"
+                    iconName: "shield"
+                    compact: true
+                    variant: root.controller && root.controller.windowsPlatform ? "primary" : "ghost"
+                    onClicked: if (root.controller) root.controller.installWindowsDriver()
+                }
+            }
+        }
+
+        Item { Layout.preferredHeight: 14 }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true

@@ -93,7 +93,7 @@ Item {
                     width: Math.min(parent.width, 760)
                     horizontalAlignment: Text.AlignHCenter
                     topPadding: 8
-                    text: "Rejected by the driver. Neglected by the manufacturer. Resurrected by the community."
+                    text: "Abandoned by the vendor. Gated by a self-destructing DRM chip. Resurrected because fuck that."
                     color: Theme.textPrimary
                     font.family: Theme.fontUi
                     font.pixelSize: 25
@@ -106,11 +106,12 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width, 720)
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Your hardware. Your fucking rules."
+                    text: "Your hardware. Your fucking rules. Stop shipping hardware with a ticking time bomb inside."
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontMd
                     font.italic: true
+                    wrapMode: Text.WordWrap
                 }
             }
 
@@ -151,7 +152,7 @@ Item {
 
                     Text {
                         width: parent.width
-                        text: "In memory of the authentication counters that died for science."
+                        text: "For every CV710 board whose AT88SC crypto chip got hammered 4 times and bricked itself while AVerMedia told owners to eat shit and buy a new card."
                         color: Theme.textPrimary
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fontMd
@@ -161,11 +162,11 @@ Item {
                 }
             }
 
-            // ── Privacy ────────────────────────────────────────────────────
+            // ── Manifesto ──────────────────────────────────────────────────
             SectionCard {
                 width: parent.width
-                title: "Privacy commitments"
-                subtitle: "An offline-first capture tool. Nothing is collected, ever."
+                title: "No corporate bullshit"
+                subtitle: "Zero telemetry. Zero DRM. Zero sympathy for planned obsolescence."
                 iconName: "shield"
 
                 RowLayout {
@@ -176,18 +177,18 @@ Item {
                         model: [
                             {
                                 icon: "check",
-                                title: "Zero telemetry",
-                                detail: "No analytics, crash pings or usage beacons."
+                                title: "Zero tracking",
+                                detail: "No analytics, no crash pings, no phones home."
                             },
                             {
                                 icon: "lock",
-                                title: "No accounts",
-                                detail: "Everything runs locally. Nothing to sign in to."
+                                title: "AT88SC gutted",
+                                detail: "Zero auth attempts wasted. Never triggers the suicide fuse."
                             },
                             {
                                 icon: "check",
-                                title: "No ads",
-                                detail: "No sponsored surfaces or upsells, ever."
+                                title: "No vendor bloat",
+                                detail: "No RECentral crapware, no accounts, no driver rot."
                             }
                         ]
 
@@ -310,7 +311,7 @@ Item {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "Thank you to everyone who reverse-engineered, documented and maintained this hardware after its vendor moved on."
+                    text: "Built by people who refused to throw away working silicon just because AVerMedia couldn't be bothered to maintain a driver."
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs

@@ -5,11 +5,22 @@
 
 #include <QAudioDevice>
 #include <QAudioSink>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMediaDevices>
 #include <QVideoFrameFormat>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -148,7 +159,21 @@ bool copyPlane(QVideoFrame &frame, int plane, const std::uint8_t *data,
     return true;
 }
 
-QVideoFrame videoForPreview(const VideoFrame &source)
+int previewScaleFactor(const QString &scale)
+{
+    if (scale == QStringLiteral("Half"))
+        return 2;
+    if (scale == QStringLiteral("Quarter"))
+        return 4;
+    return 1;
+}
+
+bool isCv710(const DeviceDescriptor &device)
+{
+    return (device.usbVid == 0x07ca && device.usbPid == 0x0710) || device.model == "CV710";
+}
+
+QVideoFrame videoForPreview(const VideoFrame &source, int scaleFactor)
 {
     if (source.width <= 0 || source.height <= 0 || source.stride <= 0)
         return {};
@@ -190,15 +215,96 @@ QVideoFrame videoForPreview(const VideoFrame &source)
         return {};
     }
 
-    QVideoFrame frame(Format(QSize(source.width, source.height), pixelFormat));
+    const int scale = std::clamp(scaleFactor, 1, 4);
+    if (scale == 1 || width < 4 || height < 4) {
+        QVideoFrame frame(Format(QSize(source.width, source.height), pixelFormat));
+        if (!frame.map(QVideoFrame::WriteOnly))
+            return {};
+        const auto *data = source.payload.data();
+        const bool copied = copyPlane(frame, 0, data, stride, rowBytes, height)
+            && (!chromaRows || (frame.planeCount() > 1
+                && copyPlane(frame, 1, data + stride * height, stride, chromaBytes, chromaRows)));
+        frame.unmap();
+        if (!copied)
+            return {};
+        frame.setStartTime(static_cast<qint64>(source.ptsNs / 1000));
+        return frame;
+    }
+
+    const size_t outWidth = std::max<size_t>(2, (width / static_cast<size_t>(scale)) & ~size_t{1});
+    const size_t outHeight = std::max<size_t>(2, (height / static_cast<size_t>(scale)) & ~size_t{1});
+    QVideoFrame frame(Format(QSize(static_cast<int>(outWidth), static_cast<int>(outHeight)), pixelFormat));
     if (!frame.map(QVideoFrame::WriteOnly))
         return {};
-    const auto *data = source.payload.data();
-    const bool copied = copyPlane(frame, 0, data, stride, rowBytes, height)
-        && (!chromaRows || (frame.planeCount() > 1
-            && copyPlane(frame, 1, data + stride * height, stride, chromaBytes, chromaRows)));
+
+    const auto *srcData = source.payload.data();
+    auto *dst0 = frame.bits(0);
+    const auto dstStride0 = static_cast<size_t>(frame.bytesPerLine(0));
+    const auto dstSize0 = static_cast<size_t>(frame.mappedBytes(0));
+    bool ok = dst0 != nullptr && dstStride0 > 0
+        && outHeight <= dstSize0 / dstStride0;
+
+    if (ok) {
+        switch (source.format) {
+        case PixelFormat::YUY2: {
+            const size_t macroCols = outWidth / 2;
+            const size_t step = static_cast<size_t>(scale);
+            ok = macroCols * 4 <= dstStride0;
+            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
+                const auto *srcRow = srcData + (oy * step) * stride;
+                auto *dstRow = dst0 + oy * dstStride0;
+                for (size_t ox = 0; ox < macroCols; ++ox)
+                    std::memcpy(dstRow + ox * 4, srcRow + ox * step * 4, 4);
+            }
+            break;
+        }
+        case PixelFormat::BGRA:
+        case PixelFormat::RGBA: {
+            const size_t step = static_cast<size_t>(scale);
+            ok = outWidth * 4 <= dstStride0;
+            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
+                const auto *srcRow = srcData + (oy * step) * stride;
+                auto *dstRow = dst0 + oy * dstStride0;
+                for (size_t ox = 0; ox < outWidth; ++ox)
+                    std::memcpy(dstRow + ox * 4, srcRow + ox * step * 4, 4);
+            }
+            break;
+        }
+        case PixelFormat::NV12: {
+            const size_t step = static_cast<size_t>(scale);
+            ok = outWidth <= dstStride0 && frame.planeCount() > 1;
+            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
+                const auto *srcRow = srcData + (oy * step) * stride;
+                auto *dstRow = dst0 + oy * dstStride0;
+                for (size_t ox = 0; ox < outWidth; ++ox)
+                    dstRow[ox] = srcRow[ox * step];
+            }
+            auto *dst1 = frame.bits(1);
+            const auto dstStride1 = static_cast<size_t>(frame.bytesPerLine(1));
+            const auto dstSize1 = static_cast<size_t>(frame.mappedBytes(1));
+            const size_t outChromaRows = outHeight / 2;
+            const size_t outChromaPairs = outWidth / 2;
+            ok = ok && dst1 != nullptr && outChromaPairs * 2 <= dstStride1
+                && outChromaRows <= dstSize1 / dstStride1;
+            const auto *srcChroma = srcData + stride * height;
+            for (size_t oy = 0; ok && oy < outChromaRows; ++oy) {
+                const auto *srcRow = srcChroma + (oy * step) * stride;
+                auto *dstRow = dst1 + oy * dstStride1;
+                for (size_t ox = 0; ox < outChromaPairs; ++ox) {
+                    dstRow[ox * 2] = srcRow[ox * step * 2];
+                    dstRow[ox * 2 + 1] = srcRow[ox * step * 2 + 1];
+                }
+            }
+            break;
+        }
+        default:
+            ok = false;
+            break;
+        }
+    }
+
     frame.unmap();
-    if (!copied)
+    if (!ok)
         return {};
     frame.setStartTime(static_cast<qint64>(source.ptsNs / 1000));
     return frame;
@@ -206,9 +312,10 @@ QVideoFrame videoForPreview(const VideoFrame &source)
 
 } // namespace
 
-CaptureSessionHost::CaptureSessionHost(AppController &controller)
+CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiName)
     : m_controller(&controller)
     , m_backendContext(new QObject)
+    , m_rhiName(std::move(rhiName))
 {
     rejected::backends::registerBackends(m_registry);
     m_backendContext->moveToThread(&m_backendThread);
@@ -228,6 +335,37 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller)
     });
     connect(&controller, &AppController::diagnosticExportRequested, this, &CaptureSessionHost::exportDiagnostics);
     connect(&controller, &AppController::authCounterReadRequested, this, &CaptureSessionHost::readAuthCounters);
+    connect(&controller, &AppController::windowsDriverInstallRequested,
+            this, &CaptureSessionHost::installWindowsDriver);
+    connect(&controller, &AppController::cv710TransportChanged, this, [this] {
+        const std::string prevBackend =
+            (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size())
+            ? m_devices.at(m_selectedIndex).backendId
+            : std::string{};
+        const bool prevSelectedIsCv710 =
+            (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size())
+            && isCv710(m_devices.at(m_selectedIndex));
+
+        applyTransportGrouping();
+        publishDevices();
+        publishDiagnostics();
+
+        if (prevSelectedIsCv710 && m_selectedIndex >= 0
+            && static_cast<size_t>(m_selectedIndex) < m_devices.size()
+            && m_devices.at(m_selectedIndex).backendId != prevBackend
+            && !m_recordingThread && !m_captureBusy) {
+            openSelectedDevice();
+        }
+    });
+    connect(&controller, &AppController::previewScaleChanged, this, [this] {
+        if (m_lastFrame && m_diagnostics.signalState == SignalState::Locked) {
+            auto video = videoForPreview(*m_lastFrame, previewScaleFactor(m_controller->previewScale()));
+            if (video.isValid())
+                m_controller->pushVideoFrame(video);
+        }
+        publishDiagnostics();
+    });
+    connect(&controller, &AppController::hardwareAccelChanged, this, &CaptureSessionHost::publishDiagnostics);
     connect(&controller, &AppController::remuxRequested, this, &CaptureSessionHost::remuxRecording);
     connect(&controller, &AppController::audioMutedChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::monitorVolumeChanged, this, &CaptureSessionHost::updateMonitorVolume);
@@ -238,6 +376,8 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller)
     connect(&m_diagnosticsTimer, &QTimer::timeout, this, [this] { refreshDiagnostics(); });
     m_diagnosticsTimer.start(500);
     controller.attachCaptureEngine(&m_engine);
+    updateHardwareAccelText();
+    probeHardwareAcceleration();
     refreshDevices();
 }
 
@@ -260,6 +400,137 @@ CaptureSessionHost::~CaptureSessionHost()
         m_controller->attachCaptureEngine(nullptr);
 }
 
+void CaptureSessionHost::setRhiName(const QString &rhiName)
+{
+    if (rhiName.isEmpty() || m_rhiName == rhiName)
+        return;
+    m_rhiName = rhiName;
+    updateHardwareAccelText();
+}
+
+void CaptureSessionHost::probeHardwareAcceleration()
+{
+    QMetaObject::invokeMethod(m_backendContext, [this] {
+        const auto encoders = recording::Recorder::probeHardwareEncoders();
+        QStringList names;
+        names.reserve(static_cast<qsizetype>(encoders.size()));
+        for (const auto &enc : encoders)
+            names.append(QString::fromStdString(enc));
+        QMetaObject::invokeMethod(this, [this, names = std::move(names)]() mutable {
+            m_hwEncoders = std::move(names);
+            updateHardwareAccelText();
+        }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+}
+
+void CaptureSessionHost::updateHardwareAccelText()
+{
+    QString text;
+    if (m_hwEncoders.isEmpty()) {
+        text = QStringLiteral("%1 preview · SW encode").arg(m_rhiName);
+    } else {
+        text = QStringLiteral("%1 · %2").arg(m_rhiName, m_hwEncoders.join(QStringLiteral(", ")));
+    }
+    m_controller->setHardwareAccelText(text);
+}
+
+void CaptureSessionHost::applyTransportGrouping()
+{
+    std::vector<DeviceDescriptor> nativeCv710;
+    std::vector<DeviceDescriptor> usbCv710;
+    std::vector<DeviceDescriptor> others;
+
+    for (const auto &device : m_rawDevices) {
+        if (isCv710(device)) {
+            if (device.backendId == "native")
+                nativeCv710.push_back(device);
+            else
+                usbCv710.push_back(device);
+        } else {
+            others.push_back(device);
+        }
+    }
+
+    const std::optional<DeviceDescriptor> prevSelected =
+        (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size())
+        ? std::optional<DeviceDescriptor>(m_devices.at(m_selectedIndex))
+        : std::nullopt;
+
+    m_devices.clear();
+    m_fallbacks.clear();
+    m_slotTags.clear();
+
+    const QString transportPref = m_controller->cv710Transport();
+    const size_t cv710Count = std::max(nativeCv710.size(), usbCv710.size());
+    for (size_t i = 0; i < cv710Count; ++i) {
+        const bool hasNative = i < nativeCv710.size();
+        const bool hasUsb = i < usbCv710.size();
+        DeviceDescriptor chosen;
+        std::optional<DeviceDescriptor> fallback;
+        QString tag;
+
+        if (transportPref == QStringLiteral("Direct USB")) {
+            chosen = hasUsb ? usbCv710[i] : nativeCv710[i];
+            tag = chosen.backendId == "native"
+                ? QStringLiteral("Kernel V4L2")
+                : QStringLiteral("Direct USB");
+        } else if (transportPref == QStringLiteral("Kernel V4L2")) {
+            chosen = hasNative ? nativeCv710[i] : usbCv710[i];
+            tag = chosen.backendId == "native"
+                ? QStringLiteral("Kernel V4L2")
+                : QStringLiteral("Direct USB · V4L2 missing");
+        } else {
+            // Auto (V4L2 first): use Kernel V4L2 whenever detected, fall back to Direct USB.
+            if (hasNative) {
+                chosen = nativeCv710[i];
+                if (hasUsb) {
+                    fallback = usbCv710[i];
+                    tag = QStringLiteral("Kernel V4L2 · Auto");
+                } else {
+                    tag = QStringLiteral("Kernel V4L2");
+                }
+            } else {
+                chosen = usbCv710[i];
+                tag = QStringLiteral("Direct USB");
+            }
+        }
+        chosen.displayName = "AVerMedia ExtremeCap U3";
+        m_devices.push_back(std::move(chosen));
+        m_fallbacks.push_back(std::move(fallback));
+        m_slotTags.append(std::move(tag));
+    }
+
+    for (auto &device : others) {
+        m_slotTags.append(backendTagForDevice(device));
+        m_devices.push_back(device);
+        m_fallbacks.push_back(std::nullopt);
+    }
+
+    if (!prevSelected.has_value()) {
+        m_selectedIndex = -1;
+        return;
+    }
+
+    int updatedIndex = -1;
+    if (isCv710(*prevSelected)) {
+        for (size_t i = 0; i < m_devices.size(); ++i) {
+            if (isCv710(m_devices[i])) {
+                updatedIndex = static_cast<int>(i);
+                break;
+            }
+        }
+    } else {
+        for (size_t i = 0; i < m_devices.size(); ++i) {
+            if (m_devices[i].backendId == prevSelected->backendId
+                && m_devices[i].deviceId == prevSelected->deviceId) {
+                updatedIndex = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    m_selectedIndex = updatedIndex;
+}
+
 void CaptureSessionHost::refreshDevices(bool requested)
 {
     if (m_scanPending)
@@ -269,19 +540,11 @@ void CaptureSessionHost::refreshDevices(bool requested)
         auto devices = m_registry.enumerateDevices();
         QMetaObject::invokeMethod(this, [this, devices = std::move(devices), requested]() mutable {
             m_scanPending = false;
-            int selectedIndex = -1;
-            if (m_selectedIndex >= 0) {
-                const auto &selected = m_devices.at(m_selectedIndex);
-                const auto match = std::ranges::find_if(devices, [&](const auto &device) {
-                    return device.backendId == selected.backendId && device.deviceId == selected.deviceId;
-                });
-                if (match != devices.end())
-                    selectedIndex = static_cast<int>(match - devices.begin());
-            }
+            const bool hadSelection = m_selectedIndex >= 0;
+            m_rawDevices = std::move(devices);
+            applyTransportGrouping();
 
-            const bool removed = m_selectedIndex >= 0 && selectedIndex < 0;
-            m_devices = std::move(devices);
-            m_selectedIndex = selectedIndex;
+            const bool removed = hadSelection && m_selectedIndex < 0;
             if (removed)
                 stopCapture();
             else if (m_selectedIndex < 0) {
@@ -299,7 +562,7 @@ void CaptureSessionHost::refreshDevices(bool requested)
             publishDiagnostics();
             if (requested) {
                 emit m_controller->messageRequested(
-                    QStringLiteral("Device scan complete. %1 detected.").arg(m_devices.size()),
+                    QStringLiteral("Scan done. %1 device(s) ready.").arg(m_devices.size()),
                     QStringLiteral("info"));
             }
         }, Qt::QueuedConnection);
@@ -309,19 +572,23 @@ void CaptureSessionHost::refreshDevices(bool requested)
 void CaptureSessionHost::publishDevices()
 {
     QVariantList rows;
-    for (const auto &device : m_devices) {
+    for (size_t i = 0; i < m_devices.size(); ++i) {
+        const auto &device = m_devices[i];
         const auto vidpid = usbId(device.usbVid, device.usbPid);
         const auto model = textOrDash(device.model);
         const auto subtitle = vidpid == unavailable
             ? model
             : (model == unavailable ? vidpid : QStringLiteral("%1 · %2").arg(model, vidpid));
+        const QString tag = static_cast<qsizetype>(i) < m_slotTags.size()
+            ? m_slotTags.at(static_cast<qsizetype>(i))
+            : backendTagForDevice(device);
         rows.append(QVariantMap{
             {QStringLiteral("name"), QString::fromStdString(device.displayName)},
             {QStringLiteral("model"), model},
             {QStringLiteral("vidpid"), vidpid},
             {QStringLiteral("subtitle"), subtitle},
             {QStringLiteral("backend"), QString::fromStdString(device.backendId)},
-            {QStringLiteral("backendTag"), backendTagForDevice(device)},
+            {QStringLiteral("backendTag"), tag},
             {QStringLiteral("productIcon"), productIconForDevice(device)},
             {QStringLiteral("present"), true},
             {QStringLiteral("status"), canCapture(device) ? QStringLiteral("Connected")
@@ -384,6 +651,18 @@ void CaptureSessionHost::openSelectedDevice()
                 return;
             }
             if (!started && std::exchange(m_autoSelectFallback, false)) {
+                if (static_cast<size_t>(m_selectedIndex) < m_fallbacks.size()
+                    && m_fallbacks[m_selectedIndex].has_value()
+                    && canCapture(*m_fallbacks[m_selectedIndex])) {
+                    m_devices[m_selectedIndex] = *m_fallbacks[m_selectedIndex];
+                    m_devices[m_selectedIndex].displayName = "AVerMedia ExtremeCap U3";
+                    m_fallbacks[m_selectedIndex].reset();
+                    if (m_selectedIndex < m_slotTags.size())
+                        m_slotTags[m_selectedIndex] = backendTagForDevice(m_devices[m_selectedIndex]);
+                    publishDevices();
+                    openSelectedDevice();
+                    return;
+                }
                 for (size_t i = 0; i < m_devices.size(); ++i) {
                     if (static_cast<int>(i) != m_selectedIndex && canCapture(m_devices[i])) {
                         m_selectedIndex = static_cast<int>(i);
@@ -460,7 +739,7 @@ void CaptureSessionHost::pumpPreview()
         newest = std::move(frame);
     }
     if (newest && state == SignalState::Locked) {
-        auto video = videoForPreview(*newest);
+        auto video = videoForPreview(*newest, previewScaleFactor(m_controller->previewScale()));
         if (video.isValid()) {
             const bool changed = !m_lastFrame || newest->width != m_lastFrame->width
                 || newest->height != m_lastFrame->height || newest->format != m_lastFrame->format;
@@ -606,6 +885,9 @@ void CaptureSessionHost::publishDiagnostics()
                               ? QString::number(details.videoFpsDelivered, 'f', 2) : unavailable),
             diagnosticRow(QStringLiteral("Dropped frames"), QString::number(details.droppedFrames)),
             diagnosticRow(QStringLiteral("Buffer overruns"), QString::number(details.bufferOverruns)),
+            diagnosticRow(QStringLiteral("Preview scale"), m_controller->previewScale()),
+            diagnosticRow(QStringLiteral("Hardware accel"), m_controller->hardwareAccelText(),
+                          m_hwEncoders.isEmpty() ? QStringLiteral("muted") : QStringLiteral("success")),
         }),
         diagnosticSection(QStringLiteral("Audio"), QStringLiteral("volume"), {
             diagnosticRow(QStringLiteral("Sample rate"), audioRate > 0
@@ -617,6 +899,75 @@ void CaptureSessionHost::publishDiagnostics()
             diagnosticRow(QStringLiteral("Backend status"), textOrDash(details.initStatus)),
         }),
     });
+}
+
+void CaptureSessionHost::installWindowsDriver()
+{
+#ifdef Q_OS_WIN
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        appDir + QStringLiteral("/drivers/rejected-winusb.inf"),
+        appDir + QStringLiteral("/rejected-winusb.inf"),
+    };
+    QString infPath;
+    for (const QString &candidate : candidates) {
+        if (QFileInfo::exists(candidate)) {
+            infPath = QDir::toNativeSeparators(candidate);
+            break;
+        }
+    }
+    if (infPath.isEmpty()) {
+        m_controller->setWindowsDriverStatus(QStringLiteral("INF missing next to app"));
+        emit m_controller->messageRequested(
+            QStringLiteral("rejected-winusb.inf not found in install folder."),
+            QStringLiteral("error"));
+        return;
+    }
+
+    const QString params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
+    const std::wstring wParams = params.toStdWString();
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = L"runas";
+    sei.lpFile = L"pnputil.exe";
+    sei.lpParameters = wParams.c_str();
+    sei.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&sei) || !sei.hProcess) {
+        m_controller->setWindowsDriverStatus(QStringLiteral("UAC cancelled or failed"));
+        emit m_controller->messageRequested(
+            QStringLiteral("Driver install was cancelled."),
+            QStringLiteral("warning"));
+        return;
+    }
+
+    m_controller->setWindowsDriverStatus(QStringLiteral("Installing WinUSB driver…"));
+    QMetaObject::invokeMethod(m_backendContext, [this, proc = sei.hProcess] {
+        WaitForSingleObject(proc, INFINITE);
+        DWORD exitCode = 1;
+        GetExitCodeProcess(proc, &exitCode);
+        CloseHandle(proc);
+        QMetaObject::invokeMethod(this, [this, exitCode] {
+            if (exitCode == 0 || exitCode == 259 || exitCode == 3010) {
+                m_controller->setWindowsDriverStatus(QStringLiteral("WinUSB driver installed"));
+                emit m_controller->messageRequested(
+                    QStringLiteral("WinUSB installed. Rescanning devices."),
+                    QStringLiteral("success"));
+                refreshDevices(true);
+            } else {
+                m_controller->setWindowsDriverStatus(
+                    QStringLiteral("pnputil failed (code %1)").arg(exitCode));
+                emit m_controller->messageRequested(
+                    QStringLiteral("WinUSB install failed (code %1).").arg(exitCode),
+                    QStringLiteral("error"));
+            }
+        }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+#else
+    emit m_controller->messageRequested(
+        QStringLiteral("WinUSB installer is only needed on Windows."),
+        QStringLiteral("info"));
+#endif
 }
 
 void CaptureSessionHost::exportDiagnostics()

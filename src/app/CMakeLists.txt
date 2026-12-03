@@ -47,6 +47,15 @@ elseif(WIN32)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/rejected.rc" PROPERTIES
         OBJECT_DEPENDS "${rejected_windows_icon}")
     target_sources(rejected PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/rejected.rc")
+    target_link_libraries(rejected PRIVATE shell32)
+
+    set(rejected_winusb_inf "${PROJECT_SOURCE_DIR}/packaging/windows/rejected-winusb.inf")
+    add_custom_command(TARGET rejected POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:rejected>/drivers"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${rejected_winusb_inf}" "$<TARGET_FILE_DIR:rejected>/drivers/rejected-winusb.inf"
+        COMMENT "Copying Windows WinUSB driver INF"
+    )
+    install(FILES "${rejected_winusb_inf}" DESTINATION "${CMAKE_INSTALL_BINDIR}/drivers")
 endif()
 
 install(TARGETS rejected RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
