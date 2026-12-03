@@ -61,6 +61,34 @@ Item {
 
         Item { Layout.preferredHeight: 12 }
 
+        ScrollView {
+            id: tileScroll
+            visible: root.controller && root.controller.devices.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(tilePicker.implicitHeight + 4, 176)
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+            DeviceTilePicker {
+                id: tilePicker
+                width: tileScroll.availableWidth
+                tileWidth: 162
+                tileHeight: 146
+                devices: root.controller ? root.controller.devices : []
+                currentIndex: root.controller ? root.controller.currentDeviceIndex : -1
+                enabled: !root.controller || (!root.controller.captureBusy && !root.controller.recording)
+                onActivated: (index) => {
+                    if (root.controller)
+                        root.controller.selectDevice(index)
+                }
+            }
+        }
+
+        Item {
+            visible: root.controller && root.controller.devices.length > 0
+            Layout.preferredHeight: 14
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true

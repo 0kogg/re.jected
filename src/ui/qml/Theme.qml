@@ -96,6 +96,12 @@ QtObject {
         return "qrc:/icons/" + name + ".svg"
     }
 
+    function productImage(name) {
+        if (!name || name === "product-uvc")
+            return "qrc:/icons/product-uvc.svg"
+        return "qrc:/icons/" + name + ".png"
+    }
+
     function toneColor(tone) {
         switch (tone) {
         case "success": return success

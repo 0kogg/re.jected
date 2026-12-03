@@ -20,6 +20,7 @@ set(REJECTED_UI_QML_FILES
     "${REJECTED_UI_QML_DIR}/NavRail.qml"
     "${REJECTED_UI_QML_DIR}/NavButton.qml"
     "${REJECTED_UI_QML_DIR}/CaptureView.qml"
+    "${REJECTED_UI_QML_DIR}/DeviceTilePicker.qml"
     "${REJECTED_UI_QML_DIR}/RecordingsView.qml"
     "${REJECTED_UI_QML_DIR}/DevicesView.qml"
     "${REJECTED_UI_QML_DIR}/DiagnosticsView.qml"
@@ -105,6 +106,12 @@ set(REJECTED_UI_ICONS
     lock.svg
     check.svg
     external.svg
+    product-cv710.png
+    product-gc550.png
+    product-gc551.png
+    product-elgato-box.png
+    product-camlink.png
+    product-uvc.svg
 )
 
 set(REJECTED_UI_ICON_FILES "")

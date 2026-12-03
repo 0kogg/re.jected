@@ -64,6 +64,7 @@ private:
     int m_audioSampleRate{};
     bool m_captureBusy{};
     bool m_captureFailed{};
+    bool m_autoSelectFallback{};
     bool m_scanPending{};
     bool m_diagnosticsPending{};
     bool m_authReadPending{};

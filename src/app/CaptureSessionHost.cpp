@@ -71,6 +71,43 @@ bool canCapture(const DeviceDescriptor &device)
         || status == DeviceCompatibilityStatus::Experimental;
 }
 
+QString productIconForDevice(const DeviceDescriptor &device)
+{
+    if (device.model == "CV710" || (device.usbVid == 0x07ca && device.usbPid == 0x0710))
+        return QStringLiteral("product-cv710");
+    if (device.model == "GC550" || (device.usbVid == 0x07ca && (device.usbPid == 0x4710 || device.usbPid == 0x0550)))
+        return QStringLiteral("product-gc550");
+    if (device.model == "GC551" || (device.usbVid == 0x07ca && device.usbPid == 0x0551))
+        return QStringLiteral("product-gc551");
+    if ((device.usbVid == 0x0fd9 && device.usbPid == 0x0066)
+        || device.displayName.find("Cam Link") != std::string::npos) {
+        return QStringLiteral("product-camlink");
+    }
+    if (device.usbVid == 0x0fd9 || device.displayName.find("HD60") != std::string::npos
+        || device.displayName.find("Elgato") != std::string::npos) {
+        return QStringLiteral("product-elgato-box");
+    }
+    return QStringLiteral("product-uvc");
+}
+
+QString backendTagForDevice(const DeviceDescriptor &device)
+{
+    if (device.backendId == "native") {
+#ifdef Q_OS_LINUX
+        return QStringLiteral("Kernel V4L2");
+#else
+        return QStringLiteral("Native");
+#endif
+    }
+    if (device.backendId == "avermedia-lgx")
+        return QStringLiteral("Direct USB");
+    if (device.backendId == "uvc")
+        return QStringLiteral("UVC");
+    if (device.backendId == "elgato-research")
+        return QStringLiteral("Research");
+    return QString::fromStdString(device.backendId);
+}
+
 QVariantMap diagnosticRow(const QString &label, const QString &value,
                           const QString &tone = QStringLiteral("default"))
 {
@@ -248,9 +285,15 @@ void CaptureSessionHost::refreshDevices(bool requested)
             if (removed)
                 stopCapture();
             else if (m_selectedIndex < 0) {
-                const auto first = std::ranges::find_if(m_devices, canCapture);
-                if (first != m_devices.end())
-                    selectDevice(static_cast<int>(first - m_devices.begin()));
+                auto preferred = std::ranges::find_if(m_devices, [](const auto &device) {
+                    return canCapture(device) && device.backendId == "native";
+                });
+                if (preferred == m_devices.end())
+                    preferred = std::ranges::find_if(m_devices, canCapture);
+                if (preferred != m_devices.end()) {
+                    selectDevice(static_cast<int>(preferred - m_devices.begin()));
+                    m_autoSelectFallback = true;
+                }
             }
             publishDevices();
             publishDiagnostics();
@@ -267,11 +310,19 @@ void CaptureSessionHost::publishDevices()
 {
     QVariantList rows;
     for (const auto &device : m_devices) {
+        const auto vidpid = usbId(device.usbVid, device.usbPid);
+        const auto model = textOrDash(device.model);
+        const auto subtitle = vidpid == unavailable
+            ? model
+            : (model == unavailable ? vidpid : QStringLiteral("%1 · %2").arg(model, vidpid));
         rows.append(QVariantMap{
             {QStringLiteral("name"), QString::fromStdString(device.displayName)},
-            {QStringLiteral("model"), textOrDash(device.model)},
-            {QStringLiteral("vidpid"), usbId(device.usbVid, device.usbPid)},
+            {QStringLiteral("model"), model},
+            {QStringLiteral("vidpid"), vidpid},
+            {QStringLiteral("subtitle"), subtitle},
             {QStringLiteral("backend"), QString::fromStdString(device.backendId)},
+            {QStringLiteral("backendTag"), backendTagForDevice(device)},
+            {QStringLiteral("productIcon"), productIconForDevice(device)},
             {QStringLiteral("present"), true},
             {QStringLiteral("status"), canCapture(device) ? QStringLiteral("Connected")
                                                           : QStringLiteral("Capture unavailable")},
@@ -290,6 +341,7 @@ void CaptureSessionHost::selectDevice(int index)
         return;
     }
 
+    m_autoSelectFallback = false;
     const bool changed = m_selectedIndex != index;
     m_selectedIndex = index;
     publishDevices();
@@ -327,9 +379,21 @@ void CaptureSessionHost::openSelectedDevice()
             m_captureBusy = false;
             m_captureFailed = !started;
             if (m_selectedIndex < 0) {
+                m_autoSelectFallback = false;
                 stopCapture();
                 return;
             }
+            if (!started && std::exchange(m_autoSelectFallback, false)) {
+                for (size_t i = 0; i < m_devices.size(); ++i) {
+                    if (static_cast<int>(i) != m_selectedIndex && canCapture(m_devices[i])) {
+                        m_selectedIndex = static_cast<int>(i);
+                        publishDevices();
+                        openSelectedDevice();
+                        return;
+                    }
+                }
+            }
+            m_autoSelectFallback = false;
             publishDiagnostics();
             refreshDiagnostics();
         }, Qt::QueuedConnection);

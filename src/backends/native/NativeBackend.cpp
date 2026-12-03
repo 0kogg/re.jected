@@ -13,7 +13,9 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <thread>
 #if defined(REJECTED_HAVE_ALSA)
@@ -59,8 +61,7 @@ bool isVideoNode(std::string_view name)
            name.substr(5).find_first_not_of("1234567890") == std::string_view::npos;
 }
 
-#if defined(REJECTED_HAVE_ALSA)
-std::string matchingPcm(const fs::path& videoNode)
+fs::path sysfsUsbDeviceDir(const fs::path& videoNode)
 {
     std::error_code error;
     auto usb = fs::canonical(fs::path("/sys/class/video4linux") / videoNode.filename() / "device", error);
@@ -68,9 +69,73 @@ std::string matchingPcm(const fs::path& videoNode)
         return {};
     while (usb != usb.root_path() && !fs::exists(usb / "idVendor", error))
         usb = usb.parent_path();
-    if (usb == usb.root_path())
+    return usb == usb.root_path() ? fs::path{} : usb;
+}
+
+std::string readSysfsLine(const fs::path& filePath)
+{
+    std::ifstream in(filePath);
+    std::string line;
+    if (!std::getline(in, line))
+        return {};
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r' || line.back() == ' '))
+        line.pop_back();
+    return line;
+}
+
+std::string readUsbSpeed(const fs::path& usbDir)
+{
+    if (usbDir.empty())
+        return {};
+    const auto raw = readSysfsLine(usbDir / "speed");
+    if (raw.empty())
+        return {};
+    try {
+        const auto mbps = std::stoi(raw);
+        if (mbps >= 10000)
+            return "USB 3.1";
+        if (mbps >= 5000)
+            return "USB 3.0";
+        if (mbps >= 480)
+            return "USB 2.0";
+        return "USB 1.x";
+    } catch (...) {
+        return {};
+    }
+}
+
+std::string readBcdDevice(const fs::path& usbDir)
+{
+    if (usbDir.empty())
+        return {};
+    const auto raw = readSysfsLine(usbDir / "bcdDevice");
+    if (raw.size() != 4)
+        return raw;
+    try {
+        const auto value = static_cast<unsigned>(std::stoul(raw, nullptr, 16));
+        return std::to_string((value >> 8) & 0xff) + "." +
+               ((value & 0xff) < 16 ? "0" : "") + std::to_string(value & 0xff);
+    } catch (...) {
+        return raw;
+    }
+}
+
+std::string driverVersionString(const v4l2_capability& caps)
+{
+    const auto major = (caps.version >> 16) & 0xffu;
+    const auto minor = (caps.version >> 8) & 0xffu;
+    const auto patch = caps.version & 0xffu;
+    return "avmcv710 " + std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
+}
+
+#if defined(REJECTED_HAVE_ALSA)
+std::string matchingPcm(const fs::path& videoNode)
+{
+    const auto usb = sysfsUsbDeviceDir(videoNode);
+    if (usb.empty())
         return {};
 
+    std::error_code error;
     fs::directory_iterator sounds("/sys/class/sound", error);
     while (!error && sounds != fs::directory_iterator{}) {
         const auto name = sounds->path().filename().string();
@@ -102,6 +167,11 @@ struct NativeBackend::Impl {
         format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
         if (videoIoctl(fd, VIDIOC_G_FMT, &format) != 0)
             return false;
+        if (format.fmt.pix.pixelformat != V4L2_PIX_FMT_YUYV) {
+            format.fmt.pix.pixelformat = V4L2_PIX_FMT_YUYV;
+            if (videoIoctl(fd, VIDIOC_S_FMT, &format) != 0)
+                return false;
+        }
         pixel = format.fmt.pix;
         if (pixel.pixelformat != V4L2_PIX_FMT_YUYV || pixel.width == 0 || pixel.width % 2 != 0 || pixel.height == 0 ||
             pixel.width > 4096 || pixel.height > 2048 || pixel.bytesperline < pixel.width * 2 ||
@@ -313,9 +383,12 @@ struct NativeBackend::Impl {
                         deviceFps = static_cast<double>(period.denominator) / period.numerator;
                 }
                 const double elapsed = std::chrono::duration<double>(now - fpsEpoch).count();
+                const double deliveredFps = (videoCount - lastVideoCount) / elapsed;
+                const double mbps = (static_cast<double>(pixel.bytesperline) * pixel.height * deliveredFps * 8.0) / 1'000'000.0;
                 backend.updateDiagnostics([&](auto& snapshot) {
                     snapshot.hdmiFps = deviceFps;
-                    snapshot.videoFpsDelivered = (videoCount - lastVideoCount) / elapsed;
+                    snapshot.videoFpsDelivered = deliveredFps;
+                    snapshot.throughputMbps = mbps;
                     if (now - lastVideo > 1s)
                         snapshot.signalState = SignalState::NoSignal;
                 });
@@ -390,10 +463,12 @@ std::vector<core::DeviceDescriptor> NativeBackend::enumerateDevices()
         if (isVideoNode(path.filename().string())) {
             const auto fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
             if (fd >= 0) {
-                if (isKernelCv710(fd))
-                    devices.push_back({id, path.string(), "AVerMedia ExtremeCap U3 (V4L2)", "AVerMedia",
-                                       "CV710", 0x07ca, 0x0710, "", "Linux",
+                if (isKernelCv710(fd)) {
+                    const auto usbDir = sysfsUsbDeviceDir(path);
+                    devices.push_back({id, path.string(), "AVerMedia ExtremeCap U3 (Kernel V4L2)", "AVerMedia",
+                                       "CV710", 0x07ca, 0x0710, readUsbSpeed(usbDir), "Linux",
                                        core::DeviceCompatibilityStatus::Experimental});
+                }
                 ::close(fd);
             }
         }
@@ -413,23 +488,43 @@ bool NativeBackend::open(const std::string& deviceId)
     if (path.parent_path() == "/dev" && isVideoNode(path.filename().string())) {
         const auto fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
         if (fd >= 0 && isKernelCv710(fd)) {
+            v4l2_capability caps{};
+            videoIoctl(fd, VIDIOC_QUERYCAP, &caps);
+            const auto usbDir = sysfsUsbDeviceDir(path);
+            const auto speed = readUsbSpeed(usbDir);
+            const auto hwRev = readBcdDevice(usbDir);
+            const auto fwRev = driverVersionString(caps);
             impl_->fd = fd;
             v4l2_event_subscription subscription{};
             subscription.type = V4L2_EVENT_SOURCE_CHANGE;
             videoIoctl(fd, VIDIOC_SUBSCRIBE_EVENT, &subscription);
+            std::string statusMsg = "avmcv710 kernel V4L2 ready";
 #if defined(REJECTED_HAVE_ALSA)
             impl_->pcmName = matchingPcm(path);
+            if (!impl_->pcmName.empty())
+                statusMsg = "avmcv710 kernel V4L2 + ALSA (" + impl_->pcmName + ")";
+            else
+                statusMsg = "avmcv710 kernel V4L2 (ALSA card not found)";
 #endif
-            updateDiagnostics([](auto& snapshot) {
+            updateDiagnostics([&](auto& snapshot) {
                 snapshot.usbVid = 0x07ca;
                 snapshot.usbPid = 0x0710;
+                snapshot.usbSpeed = speed;
+                snapshot.hardwareRevision = hwRev;
+                snapshot.firmwareRevision = fwRev;
                 snapshot.signalState = SignalState::Initializing;
-                snapshot.initStatus = "avmcv710 V4L2 device ready";
+                snapshot.initStatus = std::move(statusMsg);
             });
             return true;
         }
+        const int openErr = fd < 0 ? errno : 0;
         if (fd >= 0)
             ::close(fd);
+        if (openErr == EACCES || openErr == EPERM) {
+            report(SignalState::Disconnected,
+                   "Permission denied opening " + deviceId + " (add user to the video group)");
+            return false;
+        }
     }
     report(SignalState::Disconnected, "Could not open the avmcv710 V4L2 device");
 #else

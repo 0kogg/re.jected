@@ -848,12 +848,17 @@ void AppController::writeDiagnosticsReport(const QJsonObject &report)
 void AppController::buildDevices()
 {
     auto makeDevice = [](const QString &name, const QString &model, const QString &vidpid,
-                         const QString &backend, bool present, const QString &status) {
+                         const QString &backend, const QString &backendTag,
+                         const QString &productIcon, bool present, const QString &status) {
         QVariantMap device;
         device.insert(QStringLiteral("name"), name);
         device.insert(QStringLiteral("model"), model);
         device.insert(QStringLiteral("vidpid"), vidpid);
+        device.insert(QStringLiteral("subtitle"),
+                      vidpid == QStringLiteral("—") ? model : QStringLiteral("%1 · %2").arg(model, vidpid));
         device.insert(QStringLiteral("backend"), backend);
+        device.insert(QStringLiteral("backendTag"), backendTag);
+        device.insert(QStringLiteral("productIcon"), productIcon);
         device.insert(QStringLiteral("present"), present);
         device.insert(QStringLiteral("status"), status);
         return device;
@@ -861,25 +866,36 @@ void AppController::buildDevices()
 
     m_devices = {
         makeDevice(QStringLiteral("ExtremeCap U3"), QStringLiteral("CV710"),
-                   QStringLiteral("07CA:0710"), QStringLiteral("avermedia-lgx"), true,
+                   QStringLiteral("07CA:0710"), QStringLiteral("avermedia-lgx"),
+                   QStringLiteral("Direct USB"), QStringLiteral("product-cv710"), true,
                    QStringLiteral("Connected")),
+        makeDevice(QStringLiteral("ExtremeCap U3 (Kernel V4L2)"), QStringLiteral("CV710"),
+                   QStringLiteral("07CA:0710"), QStringLiteral("native"),
+                   QStringLiteral("Kernel V4L2"), QStringLiteral("product-cv710"), false,
+                   QStringLiteral("Not detected")),
         makeDevice(QStringLiteral("Live Gamer Extreme"), QStringLiteral("GC550"),
-                   QStringLiteral("07CA:4710"), QStringLiteral("avermedia-lgx"), false,
+                   QStringLiteral("07CA:4710"), QStringLiteral("avermedia-lgx"),
+                   QStringLiteral("Direct USB"), QStringLiteral("product-gc550"), false,
                    QStringLiteral("Not detected")),
         makeDevice(QStringLiteral("Live Gamer Extreme 2"), QStringLiteral("GC551"),
-                   QStringLiteral("07CA:0551"), QStringLiteral("avermedia-lgx"), false,
+                   QStringLiteral("07CA:0551"), QStringLiteral("avermedia-lgx"),
+                   QStringLiteral("Direct USB"), QStringLiteral("product-gc551"), false,
                    QStringLiteral("Not detected")),
         makeDevice(QStringLiteral("Elgato HD60 S"), QStringLiteral("HD60 S"),
-                   QStringLiteral("0FD9:0055"), QStringLiteral("elgato-research"), false,
+                   QStringLiteral("0FD9:0055"), QStringLiteral("elgato-research"),
+                   QStringLiteral("Research"), QStringLiteral("product-elgato-box"), false,
                    QStringLiteral("Research only")),
         makeDevice(QStringLiteral("HD60 S+ / HD60 X"), QStringLiteral("Elgato UVC"),
-                   QStringLiteral("0FD9:006A"), QStringLiteral("uvc"), false,
+                   QStringLiteral("0FD9:006A"), QStringLiteral("uvc"),
+                   QStringLiteral("UVC"), QStringLiteral("product-elgato-box"), false,
                    QStringLiteral("Not detected")),
         makeDevice(QStringLiteral("Cam Link 4K"), QStringLiteral("Cam Link 4K"),
-                   QStringLiteral("0FD9:0066"), QStringLiteral("uvc"), false,
+                   QStringLiteral("0FD9:0066"), QStringLiteral("uvc"),
+                   QStringLiteral("UVC"), QStringLiteral("product-camlink"), false,
                    QStringLiteral("Not detected")),
         makeDevice(QStringLiteral("Generic UVC Device"), QStringLiteral("UVC"),
-                   QStringLiteral("—"), QStringLiteral("uvc"), false,
+                   QStringLiteral("—"), QStringLiteral("uvc"),
+                   QStringLiteral("UVC"), QStringLiteral("product-uvc"), false,
                    QStringLiteral("Not detected")),
     };
 }

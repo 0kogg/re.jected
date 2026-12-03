@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
 
@@ -12,6 +13,9 @@ Item {
     readonly property bool ready: controller ? controller.deviceReady : false
     readonly property bool live: controller ? controller.signalLive : false
     readonly property bool hasFrames: controller ? controller.hasVideoFrames : false
+    readonly property var selectedDevice: controller && controller.currentDeviceIndex >= 0
+        && controller.currentDeviceIndex < controller.devices.length
+        ? controller.devices[controller.currentDeviceIndex] : null
 
     // VideoOutput owns the QVideoSink in Qt 6; hand it to the controller so
     // pushed frames are rendered by this surface.
@@ -33,19 +37,182 @@ Item {
             spacing: 14
             visible: !root.fullscreen
 
-            AppComboBox {
-                id: deviceSelector
+            Rectangle {
+                id: deviceTrigger
                 Layout.fillWidth: true
                 Layout.maximumWidth: 560
-                leadingIcon: "devices"
-                enabled: !root.liveHost || (!root.controller.captureBusy && !root.controller.recording)
-                displayText: currentIndex >= 0 ? currentText : "Select a capture device"
-                model: root.controller ? root.controller.devices : []
-                textRole: "name"
-                currentIndex: root.controller ? root.controller.currentDeviceIndex : 0
-                onActivated: (index) => {
-                    if (root.controller)
-                        root.controller.selectDevice(index)
+                implicitHeight: 44
+                radius: Theme.radiusSm
+                color: (triggerMouse.containsMouse || deviceTilePopup.visible)
+                    ? Theme.surfaceElevated : Theme.surface
+                border.width: 1
+                border.color: deviceTilePopup.visible
+                    ? Theme.withAlpha(Theme.accent, 0.65) : Theme.border
+                opacity: triggerEnabled ? 1.0 : 0.6
+
+                readonly property bool triggerEnabled: !root.liveHost
+                    || (!root.controller.captureBusy && !root.controller.recording)
+
+                Behavior on color {
+                    ColorAnimation { duration: Theme.durationFast }
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 14
+                    spacing: 10
+
+                    Image {
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 22
+                        source: Theme.productImage(root.selectedDevice && root.selectedDevice.productIcon
+                                                   ? root.selectedDevice.productIcon : "product-uvc")
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.selectedDevice && root.selectedDevice.name
+                            ? root.selectedDevice.name : "Select a capture device"
+                        color: Theme.textPrimary
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontBase
+                        font.weight: Theme.weightMedium
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    Rectangle {
+                        visible: root.selectedDevice && root.selectedDevice.backendTag
+                        implicitHeight: 20
+                        implicitWidth: triggerTag.implicitWidth + 12
+                        radius: Theme.radiusPill
+                        color: Theme.withAlpha(Theme.textPrimary, Theme.darkMode ? 0.07 : 0.05)
+                        border.width: 1
+                        border.color: Theme.borderSoft
+
+                        Text {
+                            id: triggerTag
+                            anchors.centerIn: parent
+                            text: root.selectedDevice && root.selectedDevice.backendTag
+                                ? root.selectedDevice.backendTag : ""
+                            color: Theme.textMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.weight: Theme.weightMedium
+                        }
+                    }
+
+                    Canvas {
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 6
+                        property bool dark: Theme.darkMode
+                        onDarkChanged: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            ctx.strokeStyle = Theme.textMuted
+                            ctx.lineWidth = 1.5
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(1, 1)
+                            ctx.lineTo(width / 2, height - 1)
+                            ctx.lineTo(width - 1, 1)
+                            ctx.stroke()
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: triggerMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: deviceTrigger.triggerEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        if (!deviceTrigger.triggerEnabled)
+                            return
+                        if (deviceTilePopup.visible)
+                            deviceTilePopup.close()
+                        else
+                            deviceTilePopup.open()
+                    }
+                }
+
+                Popup {
+                    id: deviceTilePopup
+                    x: 0
+                    y: deviceTrigger.height + 6
+                    width: Math.min(Math.max(deviceTrigger.width, 540), Math.max(360, root.width - 40))
+                    padding: 14
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+                    background: Rectangle {
+                        color: Theme.darkMode ? "#16181D" : Theme.surface
+                        radius: Theme.radiusMd
+                        border.width: 1
+                        border.color: Theme.border
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 12
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                text: "SELECT CAPTURE DEVICE"
+                                color: Theme.textFaint
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.letterSpacing: 1.0
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            AppButton {
+                                text: "Rescan"
+                                iconName: "refresh"
+                                compact: true
+                                onClicked: if (root.controller) root.controller.refreshDevices()
+                            }
+                        }
+
+                        Text {
+                            visible: !root.controller || root.controller.devices.length === 0
+                            Layout.fillWidth: true
+                            text: "No capture devices detected. Connect a CV710, GC550/GC551, or UVC card and rescan."
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.WordWrap
+                        }
+
+                        ScrollView {
+                            id: deviceTileScroll
+                            visible: root.controller && root.controller.devices.length > 0
+                            Layout.fillWidth: true
+                            Layout.maximumHeight: 340
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                            DeviceTilePicker {
+                                width: deviceTileScroll.availableWidth
+                                devices: root.controller ? root.controller.devices : []
+                                currentIndex: root.controller ? root.controller.currentDeviceIndex : -1
+                                enabled: deviceTrigger.triggerEnabled
+                                onActivated: (index) => {
+                                    if (root.controller)
+                                        root.controller.selectDevice(index)
+                                    deviceTilePopup.close()
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
