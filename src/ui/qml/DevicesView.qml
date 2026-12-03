@@ -64,7 +64,7 @@ Item {
             Item { Layout.fillWidth: true }
 
             Text {
-                text: "USB / V4L2 / AVFoundation / MediaFoundation"
+                text: "Proprietary USB / V4L2 (+ connected UVC)"
                 color: Theme.textFaint
                 font.family: Theme.fontMono
                 font.pixelSize: 9

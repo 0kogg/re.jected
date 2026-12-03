@@ -86,8 +86,11 @@ QString productIconForDevice(const DeviceDescriptor &device)
 {
     if (device.model == "CV710" || (device.usbVid == 0x07ca && device.usbPid == 0x0710))
         return QStringLiteral("product-cv710");
-    if (device.model == "GC550" || (device.usbVid == 0x07ca && (device.usbPid == 0x4710 || device.usbPid == 0x0550)))
+    if (device.model == "GC550" || device.model == "C875" || device.model == "GL310"
+        || (device.usbVid == 0x07ca && (device.usbPid == 0x4710 || device.usbPid == 0x0550
+            || device.usbPid == 0xc875 || device.usbPid == 0x0875 || device.usbPid == 0xc835))) {
         return QStringLiteral("product-gc550");
+    }
     if (device.model == "GC551" || (device.usbVid == 0x07ca && device.usbPid == 0x0551))
         return QStringLiteral("product-gc551");
     if ((device.usbVid == 0x0fd9 && device.usbPid == 0x0066)

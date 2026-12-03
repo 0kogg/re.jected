@@ -9,7 +9,7 @@
 
 namespace rejected::backends::avermedia {
 
-enum class Model { CV710, GC550, GC551 };
+enum class Model { CV710, GC550, GC551, C875, C835 };
 
 struct ModelInfo {
     Model model;
@@ -37,6 +37,12 @@ inline constexpr std::array models{
               0x46, 0x3d, 0x18, false, false, {}, core::DeviceCompatibilityStatus::Research, "P1"},
     ModelInfo{Model::GC551, 0x07ca, 0x0551, "GC551", "Live Gamer Extreme 2",
               0x46, {}, {}, false, false, {}, core::DeviceCompatibilityStatus::Research, "P1"},
+    ModelInfo{Model::C875, 0x07ca, 0xc875, "C875", "Live Gamer Portable",
+              0x00, {}, {}, false, false, {}, core::DeviceCompatibilityStatus::Research, "Research"},
+    ModelInfo{Model::C875, 0x07ca, 0x0875, "C875", "Live Gamer Portable",
+              0x00, {}, {}, false, false, {}, core::DeviceCompatibilityStatus::Research, "Research"},
+    ModelInfo{Model::C835, 0x07ca, 0xc835, "GL310", "Live Gamer Portable Lite",
+              0x00, {}, {}, false, false, {}, core::DeviceCompatibilityStatus::Research, "Research"},
 };
 
 constexpr const ModelInfo* identifyModel(std::uint16_t vid, std::uint16_t pid)

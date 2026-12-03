@@ -2,16 +2,43 @@
 
 #ifdef REJECTED_HAVE_LIBUSB
 #include <libusb.h>
+#include <array>
 #include <memory>
+#include <string_view>
 #endif
 
 namespace rejected::backends {
 namespace {
 
-constexpr auto researchMessage = "Elgato HD60 S capture requires a hardware-verified, AT88-free bootstrap table";
+constexpr auto researchMessage = "Proprietary Elgato capture requires a hardware-verified bootstrap/protocol implementation";
 #ifdef REJECTED_HAVE_LIBUSB
 constexpr std::uint16_t elgatoVid = 0x0fd9;
-constexpr std::uint16_t hd60sPid = 0x0055;
+
+struct ElgatoModelEntry {
+    std::uint16_t pid;
+    std::string_view name;
+    std::string_view model;
+};
+
+constexpr std::array elgatoProprietaryModels{
+    ElgatoModelEntry{0x0044, "Elgato Game Capture HD", "GCHD"},
+    ElgatoModelEntry{0x004e, "Elgato Game Capture HD", "GCHD"},
+    ElgatoModelEntry{0x0051, "Elgato Game Capture HD", "GCHD"},
+    ElgatoModelEntry{0x005d, "Elgato Game Capture HD", "GCHD"},
+    ElgatoModelEntry{0x005c, "Elgato Game Capture HD60", "HD60"},
+    ElgatoModelEntry{0x004f, "Elgato Game Capture HD60 S", "HD60 S"},
+    ElgatoModelEntry{0x0055, "Elgato Game Capture HD60 S", "HD60 S"},
+    ElgatoModelEntry{0x005e, "Elgato Game Capture HD60 S", "HD60 S"},
+};
+
+const ElgatoModelEntry* identifyElgatoProprietary(std::uint16_t pid)
+{
+    for (const auto& entry : elgatoProprietaryModels) {
+        if (entry.pid == pid)
+            return &entry;
+    }
+    return nullptr;
+}
 #endif
 
 } // namespace
@@ -34,12 +61,15 @@ std::vector<core::DeviceDescriptor> ElgatoResearchBackend::enumerateDevices()
         auto* device = list.get()[i];
         libusb_device_descriptor descriptor{};
         if (libusb_get_device_descriptor(device, &descriptor) != LIBUSB_SUCCESS ||
-            descriptor.idVendor != elgatoVid || descriptor.idProduct != hd60sPid)
+            descriptor.idVendor != elgatoVid)
+            continue;
+        const auto* entry = identifyElgatoProprietary(descriptor.idProduct);
+        if (!entry)
             continue;
         const auto address = std::to_string(libusb_get_bus_number(device)) + ':' +
                              std::to_string(libusb_get_device_address(device));
-        devices.push_back({id, address, "Elgato HD60 S", "Elgato", "HD60 S", elgatoVid, hd60sPid,
-                           "", "USB", core::DeviceCompatibilityStatus::Research});
+        devices.push_back({id, address, std::string(entry->name), "Elgato", std::string(entry->model),
+                           elgatoVid, descriptor.idProduct, "", "USB", core::DeviceCompatibilityStatus::Research});
     }
 #endif
     return devices;

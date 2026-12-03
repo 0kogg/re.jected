@@ -178,6 +178,7 @@ std::optional<std::vector<BootstrapTransfer>> bootstrapForDevice(
     case Model::CV710: sequence = cv710FastBootstrap; break;
     case Model::GC550: sequence = gc550Bootstrap; break;
     case Model::GC551: sequence = gc551Bootstrap; break;
+    default: break;
     }
     if (sequence.empty()) {
         error = "No bootstrap table for " + std::string(model->name);
