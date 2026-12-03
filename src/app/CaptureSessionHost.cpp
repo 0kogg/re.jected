@@ -269,7 +269,7 @@ QVideoFrame CaptureSessionHost::videoForPreview(const VideoFrame &source,
     return frame;
 }
 
-CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiName)
+CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiName, bool startInDemo)
     : m_controller(&controller)
     , m_backendContext(new QObject)
     , m_rhiName(std::move(rhiName))
@@ -353,6 +353,10 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     connect(&controller, &AppController::remuxRequested, this, &CaptureSessionHost::remuxRecording);
     connect(&controller, &AppController::audioMutedChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::monitorVolumeChanged, this, &CaptureSessionHost::updateMonitorVolume);
+    connect(&controller, &AppController::demoModeChanged, this, [this] {
+        if (m_controller)
+            setDemoMode(m_controller->demoMode());
+    });
 
     const bool vcamEnabled = controller.virtualCamEnabled();
     m_virtualCamActive.store(vcamEnabled, std::memory_order_release);
@@ -362,14 +366,18 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     m_virtualCamWorker = std::jthread([this](std::stop_token stop) { runVirtualCamWorker(stop); });
     connect(&m_previewTimer, &QTimer::timeout, this, &CaptureSessionHost::pumpPreview);
     m_previewTimer.setTimerType(Qt::PreciseTimer);
-    m_previewTimer.start(16);
     connect(&m_diagnosticsTimer, &QTimer::timeout, this, [this] { refreshDiagnostics(); });
-    m_diagnosticsTimer.start(500);
-    controller.attachCaptureEngine(&m_engine);
     updateHardwareAccelText();
     probeHardwareAcceleration();
     refreshVirtualCamStatus();
-    refreshDevices();
+    if (startInDemo) {
+        controller.setDemoMode(true);
+    } else {
+        m_previewTimer.start(16);
+        m_diagnosticsTimer.start(500);
+        controller.attachCaptureEngine(&m_engine);
+        refreshDevices();
+    }
 }
 
 CaptureSessionHost::~CaptureSessionHost()
@@ -415,6 +423,39 @@ void CaptureSessionHost::setRhiName(const QString &rhiName)
         return;
     m_rhiName = rhiName;
     updateHardwareAccelText();
+}
+
+void CaptureSessionHost::setDemoMode(bool enabled)
+{
+    if (!m_controller)
+        return;
+
+    if (enabled) {
+        if (m_controller->coreAttached()) {
+            if (m_recordingThread)
+                stopRecording();
+            if (m_streamThread)
+                stopStreaming();
+            m_previewActive.store(false, std::memory_order_release);
+            m_virtualCamActive.store(false, std::memory_order_release);
+            m_previewTimer.stop();
+            m_diagnosticsTimer.stop();
+            clearPreview();
+            m_diagnostics = {};
+            m_captureBusy = false;
+            QMetaObject::invokeMethod(m_backendContext, [this] { m_engine.close(); },
+                                      Qt::QueuedConnection);
+            m_controller->attachCaptureEngine(nullptr);
+        }
+        return;
+    }
+
+    if (!m_controller->coreAttached()) {
+        m_controller->attachCaptureEngine(&m_engine);
+        m_previewTimer.start(16);
+        m_diagnosticsTimer.start(500);
+        refreshDevices(true);
+    }
 }
 
 void CaptureSessionHost::probeHardwareAcceleration()

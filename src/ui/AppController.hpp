@@ -113,6 +113,7 @@ class AppController : public QObject
     Q_PROPERTY(QString usbStatusText READ usbStatusText NOTIFY deviceStateChanged)
     Q_PROPERTY(QString usbThroughputText READ usbThroughputText NOTIFY deviceStateChanged)
     Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY fullscreenChanged)
+    Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
     Q_PROPERTY(bool coreAttached READ coreAttached NOTIFY coreAttachedChanged)
 
 public:
@@ -188,6 +189,7 @@ public:
     QString usbStatusText() const { return m_usbStatusText; }
     QString usbThroughputText() const { return m_usbThroughputText; }
     bool fullscreen() const { return m_fullscreen; }
+    bool demoMode() const { return m_demoMode; }
     bool coreAttached() const { return m_engine != nullptr; }
 
     /**
@@ -274,6 +276,7 @@ public:
     // ── Preferences ────────────────────────────────────────────────────────
     Q_INVOKABLE void setThemeDark(bool dark);
     Q_INVOKABLE void setAnimationsEnabled(bool enabled);
+    Q_INVOKABLE void setDemoMode(bool enabled);
     Q_INVOKABLE void setPreviewScale(const QString &scale);
     Q_INVOKABLE void setPreviewTargetSize(int width, int height);
     Q_INVOKABLE void setCv710Transport(const QString &mode);
@@ -354,6 +357,7 @@ signals:
     void compatibilityChanged();
     void authCountersChanged();
     void fullscreenChanged();
+    void demoModeChanged();
     void coreAttachedChanged();
 
     /** Toast / inline notification for the shell. tone: info|success|warning|error */
@@ -369,6 +373,8 @@ private:
     void buildAuthCounters();
     void updateRecordingClock();
     void updateStreamClock();
+    void updateDemoTimerState();
+    void tickDemoFeed();
     void applyDeviceState();
     void deliverPendingFrame();
     QString defaultOutputFolder() const;
@@ -458,5 +464,8 @@ private:
 
     QString m_version;
     bool m_fullscreen = false;
+    bool m_demoMode = false;
+    int m_demoTick = 0;
+    QTimer *m_demoTimer = nullptr;
     rejected::core::CaptureEngine *m_engine = nullptr;
 };

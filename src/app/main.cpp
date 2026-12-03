@@ -65,7 +65,9 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    CaptureSessionHost session(*controller, graphicsApiName(QQuickWindow::graphicsApi()));
+    const bool startInDemo = app.arguments().contains(QStringLiteral("--demo"))
+        || qEnvironmentVariableIntValue("REJECTED_DEMO") == 1;
+    CaptureSessionHost session(*controller, graphicsApiName(QQuickWindow::graphicsApi()), startInDemo);
     if (auto *window = qobject_cast<QQuickWindow *>(rootObject)) {
         QObject::connect(window, &QQuickWindow::sceneGraphInitialized, &session,
                          [window, &session]() {

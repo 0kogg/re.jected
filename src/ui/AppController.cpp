@@ -1,6 +1,7 @@
 #include "AppController.hpp"
 
 #include <QClipboard>
+#include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -12,13 +13,19 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLinearGradient>
 #include <QMetaType>
+#include <QPainter>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QUrl>
+#include <QVideoFrameFormat>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
 #include <utility>
 
 namespace {
@@ -106,6 +113,11 @@ AppController::AppController(QObject *parent)
     connect(m_streamTimer, &QTimer::timeout,
             this, &AppController::updateStreamClock);
 
+    m_demoTimer = new QTimer(this);
+    m_demoTimer->setInterval(33);
+    connect(m_demoTimer, &QTimer::timeout,
+            this, &AppController::tickDemoFeed);
+
     loadSettings();
     buildDevices();
     buildCompatibility();
@@ -134,6 +146,7 @@ void AppController::attachCaptureEngine(rejected::core::CaptureEngine *engine)
     m_engine = engine;
     emit coreAttachedChanged();
     if (engine) {
+        updateDemoTimerState();
         setLiveDevices({}, -1);
         const QString unavailable = QStringLiteral("—");
         setLiveStatus({false, false, QStringLiteral("Scanning for devices…"),
@@ -153,9 +166,12 @@ void AppController::attachCaptureEngine(rejected::core::CaptureEngine *engine)
         m_authCounterStatus.clear();
         buildAuthCounters();
         buildDevices();
+        rebuildRecordings();
         selectDevice(0);
         emit devicesChanged();
+        emit recordingsChanged();
         emit authCountersChanged();
+        updateDemoTimerState();
     }
 }
 
@@ -409,6 +425,7 @@ void AppController::selectDevice(int index)
 
     applyDeviceState();
     buildDiagnostics();
+    updateDemoTimerState();
 
     emit currentDeviceIndexChanged();
     emit activeDeviceChanged();
@@ -463,6 +480,7 @@ void AppController::startCapture()
     emit deviceStateChanged();
     buildDiagnostics();
     emit diagnosticsChanged();
+    updateDemoTimerState();
 }
 
 void AppController::stopCapture()
@@ -479,6 +497,7 @@ void AppController::stopCapture()
     emit deviceStateChanged();
     buildDiagnostics();
     emit diagnosticsChanged();
+    updateDemoTimerState();
 }
 
 void AppController::applyDeviceState()
@@ -789,6 +808,28 @@ void AppController::rebuildRecordings()
             list.append(entry);
         }
     }
+    if (m_demoMode && !m_engine && list.isEmpty()) {
+        auto makeDemoClip = [](const QString &name, const QString &container,
+                               const QString &sizeText, qint64 sizeBytes,
+                               const QString &duration, bool remux) {
+            QVariantMap entry;
+            entry.insert(QStringLiteral("name"), name);
+            entry.insert(QStringLiteral("path"), name);
+            entry.insert(QStringLiteral("folder"), QStringLiteral("Demo workspace"));
+            entry.insert(QStringLiteral("container"), container);
+            entry.insert(QStringLiteral("sizeText"), sizeText);
+            entry.insert(QStringLiteral("sizeBytes"), sizeBytes);
+            entry.insert(QStringLiteral("modifiedText"), QStringLiteral("Demo sample"));
+            entry.insert(QStringLiteral("durationText"), duration);
+            entry.insert(QStringLiteral("remuxAvailable"), remux);
+            entry.insert(QStringLiteral("demo"), true);
+            return entry;
+        };
+        list.append(makeDemoClip(QStringLiteral("cv710-1080p60-demo.mkv"), QStringLiteral("MKV"),
+                                 QStringLiteral("412.6 MB"), 432642457, QStringLiteral("01:24"), true));
+        list.append(makeDemoClip(QStringLiteral("capture-clip-h264.mp4"), QStringLiteral("MP4"),
+                                 QStringLiteral("128.4 MB"), 134637158, QStringLiteral("00:26"), false));
+    }
     m_recordings = list;
 }
 
@@ -810,6 +851,11 @@ void AppController::playRecording(int index)
     if (index < 0 || index >= m_recordings.size())
         return;
     const QVariantMap entry = m_recordings.at(index).toMap();
+    if (entry.value(QStringLiteral("demo")).toBool()) {
+        emit messageRequested(QStringLiteral("Demo recording item — real playback activates with recorded files."),
+                              QStringLiteral("info"));
+        return;
+    }
     const QString path = entry.value(QStringLiteral("path")).toString();
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
         emit messageRequested(QStringLiteral("No application could open %1")
@@ -823,6 +869,11 @@ void AppController::revealRecording(int index)
     if (index < 0 || index >= m_recordings.size())
         return;
     const QVariantMap entry = m_recordings.at(index).toMap();
+    if (entry.value(QStringLiteral("demo")).toBool()) {
+        emit messageRequested(QStringLiteral("Demo recording item — no backing file on disk."),
+                              QStringLiteral("info"));
+        return;
+    }
     QDesktopServices::openUrl(QUrl::fromLocalFile(entry.value(QStringLiteral("folder")).toString()));
 }
 
@@ -834,6 +885,11 @@ void AppController::remuxRecording(int index)
     if (!entry.value(QStringLiteral("remuxAvailable")).toBool()) {
         emit messageRequested(QStringLiteral("This file is already MP4."),
                               QStringLiteral("info"));
+        return;
+    }
+    if (entry.value(QStringLiteral("demo")).toBool()) {
+        emit messageRequested(QStringLiteral("Demo MKV -> MP4 remux simulated."),
+                              QStringLiteral("success"));
         return;
     }
     const QString path = entry.value(QStringLiteral("path")).toString();
@@ -1230,6 +1286,126 @@ void AppController::setAnimationsEnabled(bool enabled)
     QSettings settings = appSettings();
     settings.setValue(QStringLiteral("appearance/animations"), m_animationsEnabled);
     emit animationsEnabledChanged();
+}
+
+void AppController::setDemoMode(bool enabled)
+{
+    if (m_demoMode == enabled)
+        return;
+    m_demoMode = enabled;
+    emit demoModeChanged();
+
+    if (!m_engine) {
+        rebuildRecordings();
+        emit recordingsChanged();
+        if (enabled && !m_devices.isEmpty()) {
+            const int target = m_currentDeviceIndex >= 0 && m_currentDeviceIndex < m_devices.size()
+                ? m_currentDeviceIndex : 0;
+            selectDevice(target);
+        } else {
+            updateDemoTimerState();
+        }
+    }
+    emit messageRequested(
+        enabled ? QStringLiteral("UI demo mode enabled — synthetic 1080p60 feed & sample hardware active.")
+                : QStringLiteral("UI demo mode disabled — returning to live hardware."),
+        QStringLiteral("info"));
+}
+
+void AppController::updateDemoTimerState()
+{
+    if (!m_demoTimer)
+        return;
+    const bool shouldRun = m_demoMode && !m_engine && m_deviceReady && m_signalLive;
+    if (shouldRun) {
+        if (!m_demoTimer->isActive()) {
+            tickDemoFeed();
+            m_demoTimer->start();
+        }
+    } else {
+        m_demoTimer->stop();
+        if (!m_engine && m_hasVideoFrames) {
+            pushVideoFrame({});
+            pushAudioLevels(kMinDb, kMinDb);
+        }
+    }
+}
+
+void AppController::tickDemoFeed()
+{
+    if (!m_demoMode || m_engine)
+        return;
+
+    constexpr int w = 960;
+    constexpr int h = 540;
+    static const QImage backdrop = [] {
+        QImage img(w, h, QImage::Format_RGBA8888);
+        img.fill(QColor(11, 13, 18));
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        QLinearGradient bg(0, 0, w, h);
+        bg.setColorAt(0.0, QColor(14, 18, 28));
+        bg.setColorAt(0.55, QColor(10, 12, 18));
+        bg.setColorAt(1.0, QColor(18, 13, 24));
+        p.fillRect(img.rect(), bg);
+
+        p.setPen(QPen(QColor(255, 255, 255, 14), 1));
+        for (int x = 60; x < w; x += 60)
+            p.drawLine(x, 0, x, h);
+        for (int y = 60; y < h; y += 60)
+            p.drawLine(0, y, w, y);
+
+        constexpr std::array<QRgb, 7> bars{
+            0xFFD8DADF, 0xFFE5B842, 0xFF39C5BB, 0xFF3EBF6E,
+            0xFFC65BBF, 0xFFD94C5A, 0xFF3B82F6,
+        };
+        const int barW = 72;
+        const int barX0 = (w - static_cast<int>(bars.size()) * barW) / 2;
+        for (int i = 0; i < static_cast<int>(bars.size()); ++i)
+            p.fillRect(barX0 + i * barW, 118, barW, 180, QColor::fromRgb(bars[i]));
+
+        p.setPen(QColor(240, 244, 248));
+        p.setFont(QFont(QStringLiteral("Inter"), 24, QFont::Bold));
+        p.drawText(QRect(0, 326, w, 36), Qt::AlignCenter, QStringLiteral("RE:JECTED DEMO FEED"));
+        p.setPen(QColor(156, 168, 184));
+        p.setFont(QFont(QStringLiteral("JetBrains Mono"), 12));
+        p.drawText(QRect(0, 366, w, 24), Qt::AlignCenter,
+                   QStringLiteral("1920 x 1080 @ 60 FPS  |  YUY2  |  UI DESIGN PREVIEW"));
+        return img;
+    }();
+
+    QImage canvas = backdrop.copy();
+    {
+        QPainter p(&canvas);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const int sweepX = (m_demoTick * 12) % w;
+        QLinearGradient sweep(sweepX - 80, 0, sweepX + 20, 0);
+        sweep.setColorAt(0.0, QColor(56, 189, 248, 0));
+        sweep.setColorAt(1.0, QColor(56, 189, 248, 95));
+        p.fillRect(sweepX - 80, 118, 100, 180, sweep);
+
+        // Live timecode ticks bar
+        p.fillRect(140, 412, w - 280, 4, QColor(255, 255, 255, 28));
+        const int dotX = 140 + ((m_demoTick * 7) % (w - 280));
+        p.fillRect(dotX - 18, 410, 36, 8, QColor(56, 189, 248, 220));
+    }
+
+    QVideoFrame frame(QVideoFrameFormat(QSize(w, h), QVideoFrameFormat::Format_RGBA8888));
+    if (frame.map(QVideoFrame::WriteOnly)) {
+        const int dstStride = frame.bytesPerLine(0);
+        const int rowBytes = w * 4;
+        for (int y = 0; y < h; ++y)
+            std::memcpy(frame.bits(0) + y * dstStride, canvas.constScanLine(y), static_cast<std::size_t>(rowBytes));
+        frame.unmap();
+        pushVideoFrame(frame);
+    }
+
+    const double phase = static_cast<double>(m_demoTick) * 0.12;
+    const double leftDb = -16.0 + 9.0 * std::sin(phase) + 2.5 * std::cos(phase * 2.3);
+    const double rightDb = -16.5 + 8.5 * std::sin(phase + 0.7) + 2.5 * std::cos(phase * 1.9);
+    pushAudioLevels(leftDb, rightDb);
+    ++m_demoTick;
 }
 
 void AppController::setPreviewScale(const QString &scale)

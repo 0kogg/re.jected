@@ -72,6 +72,19 @@ Rectangle {
             }
         }
 
+        StatusBadge {
+            visible: root.controller ? root.controller.demoMode : false
+            tone: "warning"
+            dot: true
+            label: "DEMO"
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (root.controller) root.controller.setDemoMode(false)
+            }
+        }
+
         Item { Layout.fillWidth: true }
 
         Rectangle {

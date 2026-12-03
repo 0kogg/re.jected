@@ -184,6 +184,46 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    text: "UI demo mode"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Text {
+                                    text: "Preview live synthetic video, meters, and recordings without capture hardware."
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontXs
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            ToggleSwitch {
+                                checked: root.controller ? root.controller.demoMode : false
+                                onToggled: (checked) => {
+                                    if (root.controller)
+                                        root.controller.setDemoMode(checked)
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: root.dividerColor
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
                                     text: "Release channel"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi

@@ -234,13 +234,18 @@ Item {
             }
 
             AppButton {
-                visible: root.liveHost
-                enabled: root.liveHost && !root.controller.captureBusy
-                         && (root.controller.captureRunning || root.controller.currentDeviceIndex >= 0)
-                text: root.controller && root.controller.captureRunning ? "Stop capture" : "Start capture"
+                visible: root.liveHost || (root.controller && root.controller.demoMode)
+                enabled: root.controller && (!root.liveHost || !root.controller.captureBusy)
+                         && ((root.liveHost ? root.controller.captureRunning : root.controller.signalLive)
+                             || root.controller.currentDeviceIndex >= 0)
+                text: (root.liveHost ? (root.controller && root.controller.captureRunning)
+                                     : (root.controller && root.controller.signalLive))
+                      ? "Stop capture" : "Start capture"
                 compact: true
                 onClicked: {
-                    if (root.controller.captureRunning)
+                    const running = root.liveHost ? root.controller.captureRunning
+                                                  : root.controller.signalLive
+                    if (running)
                         root.controller.stopCapture()
                     else
                         root.controller.startCapture()

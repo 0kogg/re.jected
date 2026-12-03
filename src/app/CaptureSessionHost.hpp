@@ -31,10 +31,12 @@ class CaptureSessionHost final : public QObject
 {
 public:
     explicit CaptureSessionHost(AppController &controller,
-                                QString rhiName = QStringLiteral("GPU"));
+                                QString rhiName = QStringLiteral("GPU"),
+                                bool startInDemo = false);
     ~CaptureSessionHost() override;
 
     void setRhiName(const QString &rhiName);
+    void setDemoMode(bool enabled);
 
 private:
     void probeHardwareAcceleration();
