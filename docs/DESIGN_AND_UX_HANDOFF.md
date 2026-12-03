@@ -1,6 +1,8 @@
 # RE:jected — Project State & UX Design Handoff
 
-**Last updated:** 2026-12-03 (paused right after commit `3a86b97` for designer review & machine shutdown)
+**Last updated:** 2026-12-03 (paused right after commit `23f3757` — next session pivots to the Streaming Center-inspired UI overhaul in [`TODO.md`](../TODO.md))
+
+> **Priority Direction Change:** After shipping prototype pass `23f3757`, the decision is to **ditch the current 6-tab utility UI layout** and do a ground-up **AVerMedia Streaming Center**-inspired overhaul with an animated **2-button startup mode selector** (*Card Only* vs *Full Studio / RECentral switcher*). See [`TODO.md`](../TODO.md) for the active next-session roadmap.
 
 This document captures the exact state of **RE:jected**, all designer (`x_xsansxv`) and maintainer (`Raiden`) feedback collected on the first UI redesign pass, and the step-by-step execution plan for the next session.
 

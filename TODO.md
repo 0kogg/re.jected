@@ -1,0 +1,53 @@
+# RE:jected — Overhaul TODO (Streaming Center Inspired Dual-Mode Architecture)
+
+**Decision (2026-12-03):** Ditch the current 6-tab utility UI layout and do a ground-up **AVerMedia Streaming Center**-inspired overhaul ([reference](https://www.avermedia.com/product-detail/StreamingCenter)), pairing fast plug-and-play capture with a true broadcast/recording studio — with zero Chromium bloat, zero accounts, zero telemetry, and zero AT88SC fuse risk.
+
+---
+
+## 1. Animated Startup Screen (2-Mode Entry)
+
+- [ ] Build a clean, fast **animated Qt Quick launcher/splash transition** on startup (with an optional `"Always open in this mode"` toggle + quick in-app mode switcher) offering two clear paths:
+  - [ ] **Card Only ("Simple Capture")** — *"I'm here just to use my capture card (AVerMedia or Elgato), I don't need all the fancy stuff."*
+    - Instant card picker -> distraction-free full preview canvas + audio monitor slider + Record / Instant Highlight / Snapshot / VirtualCam + hardware quick drawer.
+  - [ ] **Full Studio ("Switch from RECentral / Streaming Center")** — *"I'm a RECentral user switching here, give me all the fancy stuff."*
+    - Full multi-panel broadcast & recording studio modeled after AVerMedia Streaming Center.
+
+---
+
+## 2. Full Studio Features (AVerMedia Streaming Center Benchmark)
+
+- [ ] **Canvas & Studio Mode**
+  - [ ] Switchable **Single Live** vs **Dual-Canvas (Edit -> Transition -> Live)** preview layout.
+  - [ ] Aspect-ratio presets: `16:9`, Portrait `9:16` (vertical shorts/TikTok), Ultrawide `21:9`.
+  - [ ] Interactive scene canvas (drag, resize, crop, flip, z-order layers).
+- [ ] **Scene & Source Stack (`src/compositor/`)**
+  - [ ] **Scenes panel**: add/rename/duplicate/switch scenes (`Gameplay`, `Starting Soon`, `BRB`, `Just Chatting`).
+  - [ ] **Sources panel**: capture cards (`CV710`, `GC550/GC551`, `Elgato UVC`, `V4L2`/`MF`/`AVFoundation`), UVC webcams (PiP + chroma key/rounded mask), image/text overlays, audio devices, optional browser/widget/multi-chat sources.
+  - [ ] Bypass compositor completely in Simple/raw passthrough mode so latency stays near zero.
+- [ ] **Multi-Track Audio Mixer (`src/audio/`)**
+  - [ ] Per-source volume faders, mute buttons, monitor routing, and Qt 6.4 segmented stereo VU bars (square inner segments, clipped rounded outer caps).
+  - [ ] Separate discrete audio tracks in MKV/MP4 (Capture HDMI vs Mic vs System/Aux).
+- [ ] **Instant Highlight / Flashback Buffer (`src/recording/`)**
+  - [ ] Continuous encoded GOP ring buffer (`30s` / `60s` / `180s` configurable) with 1-click **Save Highlight** + global hotkey.
+  - [ ] Crash-safe MKV / Hybrid MP4 recording + AV1 / HEVC / H.264 encoder selection + RTMP/RTMPS/SRT multi-destination streaming.
+- [ ] **Streaming Center Layout & UX Details**
+  - [ ] Collapsible **Function Bar** (edge rail with Global Settings, Save Folders, Profiles, Device Manager, Compatibility / AT88SC Diagnostics, Mode Switch).
+  - [ ] Vendor-agnostic **5-category Settings** + per-device overrides scoped strictly to hardware (`CV710 transport`, `WinUSB`, `DirectShow VirtualCam`) instead of cluttering universal settings.
+  - [ ] Unified L-chrome seam, `#ff4545 -> #4547ff` brand system with proper Light Mode inverted SVGs (`rejected-icon-light.svg` / `rejected-logo-light.svg`), clear hover/active/pressed/focus states everywhere.
+
+---
+
+## 3. Core Modular Refactor Prerequisites (Back-End)
+
+- [ ] Split `CaptureSessionHost` (`src/app/`) and `AppController` (`src/ui/`) into focused domain services (`Devices`, `Mixer`, `Scenes`, `Outputs`, `Replay`, `Diagnostics`).
+- [ ] Replace fixed preview/record/stream queues in `CaptureEngine` (`src/core/`) with dynamic `IFrameSink` / `IAudioSink` fan-out.
+- [ ] Verify UVC/UAC Elgato cards (`Cam Link 4K`, `HD60 S+`, `HD60 X`) via VID/PID `0x0FD9`; keep proprietary `GCHD`/`HD60`/`HD60 S` gated until real USBPcap hardware captures are verified.
+
+---
+
+## 4. Carried-Over UX & Brand Rules
+
+See [`docs/UX_OVERHAUL_SPEC.md`](docs/UX_OVERHAUL_SPEC.md) and [`docs/DESIGN_AND_UX_HANDOFF.md`](docs/DESIGN_AND_UX_HANDOFF.md) for:
+- Logo designer (`x_xsansxv`) light-mode inversion rules and contrast/typography floor (`>=10px`, `>=3:1` control borders).
+- OS-scoped compatibility view (`Qt.platform.os` showing only host OS + semantic `check`/`warning`/`research` icons).
+- Non-alarming diagnostic formatting (never highlight healthy `USB VID:PID` in red) and far-left outlined Play buttons in Recordings.
