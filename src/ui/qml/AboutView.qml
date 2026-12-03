@@ -165,8 +165,8 @@ Item {
             // ── Manifesto ──────────────────────────────────────────────────
             SectionCard {
                 width: parent.width
-                title: "No corporate bullshit"
-                subtitle: "Zero telemetry. Zero DRM. Zero sympathy for planned obsolescence."
+                title: "Fuck AT88SC"
+                subtitle: "Zero telemetry. Zero DRM. Zero sympathy."
                 iconName: "shield"
 
                 RowLayout {

@@ -68,12 +68,17 @@ class AppController : public QObject
     Q_PROPERTY(bool audioMuted READ audioMuted NOTIFY audioMutedChanged)
     Q_PROPERTY(double monitorVolume READ monitorVolume NOTIFY monitorVolumeChanged)
 
-    // ── Recording ──────────────────────────────────────────────────────────
+    // ── Recording & Live Streaming ──────────────────────────────────────────
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(QString recordingTime READ recordingTime NOTIFY recordingTimeChanged)
     Q_PROPERTY(QString recordingSpace READ recordingSpace NOTIFY recordingSpaceChanged)
     Q_PROPERTY(QVariantList recordings READ recordings NOTIFY recordingsChanged)
     Q_PROPERTY(int recordingCount READ recordingCount NOTIFY recordingsChanged)
+    Q_PROPERTY(bool streaming READ streaming NOTIFY streamingChanged)
+    Q_PROPERTY(QString streamTime READ streamTime NOTIFY streamTimeChanged)
+    Q_PROPERTY(QString streamUrl READ streamUrl NOTIFY streamUrlChanged)
+    Q_PROPERTY(QString streamKey READ streamKey NOTIFY streamKeyChanged)
+    Q_PROPERTY(int streamBitrateKbps READ streamBitrateKbps NOTIFY streamBitrateKbpsChanged)
 
     // ── Preferences ────────────────────────────────────────────────────────
     Q_PROPERTY(bool themeDark READ themeDark NOTIFY themeDarkChanged)
@@ -139,6 +144,11 @@ public:
     QString recordingSpace() const { return m_recordingSpace; }
     QVariantList recordings() const { return m_recordings; }
     int recordingCount() const { return static_cast<int>(m_recordings.size()); }
+    bool streaming() const { return m_streaming; }
+    QString streamTime() const { return m_streamTime; }
+    QString streamUrl() const { return m_streamUrl; }
+    QString streamKey() const { return m_streamKey; }
+    int streamBitrateKbps() const { return m_streamBitrateKbps; }
 
     bool themeDark() const { return m_themeDark; }
     bool animationsEnabled() const { return m_animationsEnabled; }
@@ -200,6 +210,7 @@ public:
     void setLiveDiagnostics(QVariantList sections);
     void setLiveAuthCounters(QVariantList counters, const QString &status);
     void setLiveRecording(bool recording);
+    void setLiveStreaming(bool streaming);
     void setRecordingSpace(qint64 bytes);
     void setHardwareAccelText(const QString &text);
     void setWindowsDriverStatus(const QString &status);
@@ -222,6 +233,12 @@ public:
     Q_INVOKABLE void startRecording();
     Q_INVOKABLE void stopRecording();
     Q_INVOKABLE void toggleRecording();
+    Q_INVOKABLE void startStreaming();
+    Q_INVOKABLE void stopStreaming();
+    Q_INVOKABLE void toggleStreaming();
+    Q_INVOKABLE void setStreamUrl(const QString &url);
+    Q_INVOKABLE void setStreamKey(const QString &key);
+    Q_INVOKABLE void setStreamBitrateKbps(int kbps);
     Q_INVOKABLE void takeScreenshot();
 
     // ── Audio ──────────────────────────────────────────────────────────────
@@ -271,6 +288,8 @@ signals:
     void captureStopRequested();
     void recordingStartRequested();
     void recordingStopRequested();
+    void streamingStartRequested();
+    void streamingStopRequested();
     void diagnosticRefreshRequested();
     void diagnosticExportRequested();
     void authCounterReadRequested();
@@ -293,6 +312,11 @@ signals:
     void recordingTimeChanged();
     void recordingSpaceChanged();
     void recordingsChanged();
+    void streamingChanged();
+    void streamTimeChanged();
+    void streamUrlChanged();
+    void streamKeyChanged();
+    void streamBitrateKbpsChanged();
     void themeDarkChanged();
     void animationsEnabledChanged();
     void releaseChannelChanged();
@@ -326,6 +350,7 @@ private:
     void buildDiagnostics();
     void buildAuthCounters();
     void updateRecordingClock();
+    void updateStreamClock();
     void applyDeviceState();
     void deliverPendingFrame();
     QString defaultOutputFolder() const;
@@ -374,6 +399,15 @@ private:
     QDateTime m_recordingStarted;
     QTimer *m_recordingTimer = nullptr;
     QVariantList m_recordings;
+
+    // Live Streaming
+    bool m_streaming = false;
+    QString m_streamTime = QStringLiteral("00:00:00");
+    QDateTime m_streamStarted;
+    QTimer *m_streamTimer = nullptr;
+    QString m_streamUrl = QStringLiteral("rtmp://live.twitch.tv/app/");
+    QString m_streamKey;
+    int m_streamBitrateKbps = 6000;
 
     // Preferences
     bool m_themeDark = true;

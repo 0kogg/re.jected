@@ -598,6 +598,246 @@ Item {
                 opacity: root.ready ? 1 : 0.45
             }
 
+            Rectangle {
+                id: streamButton
+                readonly property bool isStreaming: root.controller ? root.controller.streaming : false
+                readonly property bool needsSetup: !root.controller || root.controller.streamUrl.trim().length === 0
+                    || (!root.controller.streamUrl.toLowerCase().startsWith("srt://")
+                        && root.controller.streamKey.trim().length === 0)
+                Layout.preferredWidth: streamRow.implicitWidth + 32
+                Layout.preferredHeight: 44
+                radius: height / 2
+                color: streamButton.isStreaming
+                    ? Theme.accentSoft
+                    : (streamMouse.containsMouse ? Theme.surfaceElevated : Theme.surface)
+                border.width: 1
+                border.color: streamButton.isStreaming ? Theme.accent : Theme.border
+                enabled: root.ready
+
+                Row {
+                    id: streamRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: streamButton.isStreaming ? 2 : 4
+                        color: streamButton.isStreaming ? Theme.accent : Theme.textMuted
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: streamButton.isStreaming ? "End Live" : "Go Live"
+                        color: streamButton.isStreaming ? Theme.accent : Theme.textPrimary
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fontMd
+                        font.weight: Theme.weightSemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        visible: streamButton.isStreaming
+                        text: root.controller ? root.controller.streamTime : ""
+                        color: Theme.accent
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fontXs
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: streamMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: root.ready
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (!root.controller)
+                            return
+                        if (!streamButton.isStreaming && streamButton.needsSetup)
+                            streamPopup.open()
+                        else
+                            root.controller.toggleStreaming()
+                    }
+                }
+
+                opacity: root.ready ? 1 : 0.45
+
+                Popup {
+                    id: streamPopup
+                    modal: false
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                    padding: 16
+                    width: 390
+                    x: (streamButton.width - width) / 2
+                    y: -height - 10
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: Theme.surfaceElevated
+                        border.width: 1
+                        border.color: Theme.border
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 10
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "STREAM TARGET"
+                                color: Theme.textFaint
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.letterSpacing: 1.0
+                            }
+
+                            Repeater {
+                                model: [
+                                    { label: "Twitch", url: "rtmp://live.twitch.tv/app/" },
+                                    { label: "YouTube", url: "rtmp://a.rtmp.youtube.com/live2/" },
+                                    { label: "Kick", url: "rtmps://fa723fc1b171.global-contribute.live-video.net/app/" },
+                                    { label: "SRT", url: "srt://127.0.0.1:9000?mode=caller" }
+                                ]
+
+                                Rectangle {
+                                    id: presetChip
+                                    required property var modelData
+                                    Layout.preferredWidth: presetLabel.implicitWidth + 12
+                                    Layout.preferredHeight: 22
+                                    radius: 4
+                                    color: Theme.surfaceSunken
+                                    border.width: 1
+                                    border.color: Theme.border
+
+                                    Text {
+                                        id: presetLabel
+                                        anchors.centerIn: parent
+                                        text: presetChip.modelData.label
+                                        color: Theme.textSecondary
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.controller) {
+                                            root.controller.setStreamUrl(presetChip.modelData.url)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        TextField {
+                            id: popupUrlField
+                            Layout.fillWidth: true
+                            placeholderText: "rtmp://... or srt://..."
+                            text: root.controller ? root.controller.streamUrl : ""
+                            color: Theme.textPrimary
+                            placeholderTextColor: Theme.textFaint
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontXs
+                            onEditingFinished: if (root.controller) {
+                                root.controller.setStreamUrl(text)
+                            }
+                            background: Rectangle {
+                                radius: Theme.radiusSm
+                                color: Theme.surfaceSunken
+                                border.width: 1
+                                border.color: popupUrlField.activeFocus ? Theme.accent : Theme.border
+                            }
+                        }
+
+                        TextField {
+                            id: popupKeyField
+                            Layout.fillWidth: true
+                            placeholderText: "Stream key (optional for SRT)"
+                            echoMode: TextInput.Password
+                            text: root.controller ? root.controller.streamKey : ""
+                            color: Theme.textPrimary
+                            placeholderTextColor: Theme.textFaint
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontXs
+                            onEditingFinished: if (root.controller) {
+                                root.controller.setStreamKey(text)
+                            }
+                            background: Rectangle {
+                                radius: Theme.radiusSm
+                                color: Theme.surfaceSunken
+                                border.width: 1
+                                border.color: popupKeyField.activeFocus ? Theme.accent : Theme.border
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                text: "Bitrate"
+                                color: Theme.textMuted
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontXs
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Text {
+                                text: root.controller
+                                    ? (root.controller.streamBitrateKbps / 1000).toFixed(1) + " Mbps"
+                                    : "6.0 Mbps"
+                                color: Theme.textSecondary
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontXs
+                            }
+                        }
+
+                        AppSlider {
+                            Layout.fillWidth: true
+                            value: root.controller
+                                ? (root.controller.streamBitrateKbps - 1000) / 19000 : 0.26
+                            onMoved: (val) => {
+                                if (root.controller)
+                                    root.controller.setStreamBitrateKbps(Math.round((1000 + val * 19000) / 500) * 500)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Item { Layout.fillWidth: true }
+
+                            AppButton {
+                                text: streamButton.isStreaming ? "End Live" : "Start Stream"
+                                variant: "accent"
+                                compact: true
+                                enabled: root.ready
+                                onClicked: {
+                                    if (!root.controller)
+                                        return
+                                    root.controller.setStreamUrl(popupUrlField.text)
+                                    root.controller.setStreamKey(popupKeyField.text)
+                                    streamPopup.close()
+                                    root.controller.toggleStreaming()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            IconButton {
+                iconName: "settings"
+                tooltip: "Stream URL & key"
+                size: 38
+                onClicked: streamPopup.open()
+            }
+
             Item { Layout.preferredWidth: 6 }
 
             IconButton {

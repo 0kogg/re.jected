@@ -42,7 +42,7 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: "Diagnostics"
-            subtitle: "Live transport telemetry · sanitized export · read-only authentication counters"
+            subtitle: "Live hardware telemetry & sanitized export"
 
             AppButton {
                 text: "Refresh"

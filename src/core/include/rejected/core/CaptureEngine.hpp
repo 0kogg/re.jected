@@ -22,6 +22,8 @@ public:
         std::size_t previewAudio{16};
         std::size_t recordingVideo{16};
         std::size_t recordingAudio{64};
+        std::size_t streamingVideo{16};
+        std::size_t streamingAudio{64};
     };
 
     CaptureEngine();
@@ -36,12 +38,15 @@ public:
     SignalState pollStatus();
     SignalState signalState() const noexcept;
 
-    // Enable the recording queues when the consumer is ready. Disabling discards queued items.
+    // Enable consumer queues when ready. Disabling discards queued items.
     void setRecordingEnabled(bool enabled);
+    void setStreamingEnabled(bool enabled);
     VideoFramePtr tryPopPreviewFrame();
     AudioChunkPtr tryPopPreviewAudio();
     VideoFramePtr tryPopRecordingFrame();
     AudioChunkPtr tryPopRecordingAudio();
+    VideoFramePtr tryPopStreamingFrame();
+    AudioChunkPtr tryPopStreamingAudio();
 
     AudioLevels audioLevels() const noexcept;
     DeviceCapabilities capabilities() const;
@@ -51,9 +56,21 @@ public:
 
 private:
     template <typename Value>
-    struct RecordingItem {
+    struct QueuedItem {
         std::uint64_t generation;
         Value value;
+    };
+
+    struct ConsumerQueues {
+        ConsumerQueues(std::size_t videoCap, std::size_t audioCap)
+            : video(videoCap, DropPolicy::DropIncoming)
+            , audio(audioCap, DropPolicy::DropIncoming) {}
+
+        BoundedRingBuffer<QueuedItem<VideoFramePtr>> video;
+        BoundedRingBuffer<QueuedItem<AudioChunkPtr>> audio;
+        std::mutex mutex;
+        // Odd generations accept items; each toggle invalidates stale items.
+        std::atomic<std::uint64_t> generation{};
     };
 
     void stopLocked();
@@ -68,12 +85,8 @@ private:
 
     BoundedRingBuffer<VideoFramePtr> previewVideo_;
     BoundedRingBuffer<AudioChunkPtr> previewAudio_;
-    BoundedRingBuffer<RecordingItem<VideoFramePtr>> recordingVideo_;
-    BoundedRingBuffer<RecordingItem<AudioChunkPtr>> recordingAudio_;
-
-    std::mutex recordingMutex_;
-    // Odd generations accept recording frames. Each transition invalidates stale items.
-    std::atomic<std::uint64_t> recordingGeneration_{};
+    ConsumerQueues recording_;
+    ConsumerQueues streaming_;
     std::atomic<bool> running_{};
     std::atomic<SignalState> signal_{SignalState::Disconnected};
     std::atomic<float> leftDbfs_{-96.0F};

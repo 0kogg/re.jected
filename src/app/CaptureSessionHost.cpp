@@ -330,6 +330,8 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     connect(&controller, &AppController::captureStopRequested, this, &CaptureSessionHost::stopCapture);
     connect(&controller, &AppController::recordingStartRequested, this, &CaptureSessionHost::startRecording);
     connect(&controller, &AppController::recordingStopRequested, this, &CaptureSessionHost::stopRecording);
+    connect(&controller, &AppController::streamingStartRequested, this, &CaptureSessionHost::startStreaming);
+    connect(&controller, &AppController::streamingStopRequested, this, &CaptureSessionHost::stopStreaming);
     connect(&controller, &AppController::diagnosticRefreshRequested, this, [this] {
         refreshDiagnostics(true);
     });
@@ -353,7 +355,7 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
         if (prevSelectedIsCv710 && m_selectedIndex >= 0
             && static_cast<size_t>(m_selectedIndex) < m_devices.size()
             && m_devices.at(m_selectedIndex).backendId != prevBackend
-            && !m_recordingThread && !m_captureBusy) {
+            && !m_recordingThread && !m_streamThread && !m_captureBusy) {
             openSelectedDevice();
         }
     });
@@ -388,6 +390,10 @@ CaptureSessionHost::~CaptureSessionHost()
     if (m_recordingThread) {
         m_recordingThread->requestInterruption();
         m_recordingThread->wait();
+    }
+    if (m_streamThread) {
+        m_streamThread->requestInterruption();
+        m_streamThread->wait();
     }
     if (m_remuxThread)
         m_remuxThread->wait();
@@ -602,8 +608,8 @@ void CaptureSessionHost::selectDevice(int index)
 {
     if (index < 0 || static_cast<size_t>(index) >= m_devices.size() || m_captureBusy)
         return;
-    if (m_recordingThread) {
-        emit m_controller->messageRequested(QStringLiteral("Stop the recording before changing devices."),
+    if (m_recordingThread || m_streamThread) {
+        emit m_controller->messageRequested(QStringLiteral("Stop recording/stream before changing devices."),
                                             QStringLiteral("warning"));
         return;
     }
@@ -624,7 +630,7 @@ void CaptureSessionHost::startCapture()
 
 void CaptureSessionHost::openSelectedDevice()
 {
-    if (m_captureBusy || m_selectedIndex < 0 || m_recordingThread)
+    if (m_captureBusy || m_selectedIndex < 0 || m_recordingThread || m_streamThread)
         return;
 
     const auto selected = m_devices.at(m_selectedIndex);
@@ -683,9 +689,10 @@ void CaptureSessionHost::stopCapture()
 {
     if (m_captureBusy)
         return;
-    if (m_recordingThread) {
+    if (m_recordingThread || m_streamThread) {
         m_stopAfterRecording = true;
         stopRecording();
+        stopStreaming();
         return;
     }
 
@@ -721,7 +728,7 @@ void CaptureSessionHost::pumpPreview()
         return;
 
     const auto state = m_engine.signalState();
-    if (state == SignalState::Disconnected && m_recordingThread)
+    if (state == SignalState::Disconnected && (m_recordingThread || m_streamThread))
         stopCapture();
 
     if (state != m_diagnostics.signalState) {
@@ -1011,31 +1018,21 @@ void CaptureSessionHost::readAuthCounters()
     }, Qt::QueuedConnection);
 }
 
-void CaptureSessionHost::startRecording()
+std::optional<recording::RecordingOptions> CaptureSessionHost::buildMediaOptions(bool streaming, QString *error) const
 {
-    if (m_recordingThread)
-        return;
     if (!m_lastFrame || m_captureBusy || m_engine.signalState() != SignalState::Locked) {
-        emit m_controller->messageRequested(QStringLiteral("Wait for a live video frame before recording."),
-                                            QStringLiteral("warning"));
-        return;
+        if (error)
+            *error = QStringLiteral("Wait for a locked video signal first.");
+        return std::nullopt;
     }
     if (!recording::Recorder::isAvailable()) {
-        emit m_controller->messageRequested(QStringLiteral("This build has no FFmpeg recording support."),
-                                            QStringLiteral("error"));
-        return;
+        if (error)
+            *error = QStringLiteral("FFmpeg support is missing in this build.");
+        return std::nullopt;
     }
 
     recording::RecordingOptions options;
-    options.outputDirectory = fileSystemPath(m_controller->outputFolder());
-    options.crashResistantMatroska = m_controller->crashResistant();
-    options.container = m_controller->recordingContainer() == QStringLiteral("MP4")
-        ? recording::Container::MP4 : recording::Container::MKV;
-    options.remuxToMp4OnStop = options.container == recording::Container::MKV && m_controller->autoRemux();
-    options.codec = m_controller->videoCodec() == QStringLiteral("HEVC")
-        ? recording::VideoCodec::HEVC : recording::VideoCodec::H264;
     options.preferHardware = m_controller->encoder() != QStringLiteral("Software");
-    options.bitrateKbps = m_controller->bitrateKbps();
     options.width = m_lastFrame->width;
     options.height = m_lastFrame->height;
     options.pixelFormat = m_lastFrame->format;
@@ -1047,18 +1044,65 @@ void CaptureSessionHost::startRecording()
         : (m_diagnostics.audioSampleRate > 0 ? m_diagnostics.audioSampleRate : options.audioSampleRate);
     options.audioChannels = m_audioChannels > 0 ? std::min(m_audioChannels, 8) : options.audioChannels;
 
+    if (streaming) {
+        QString endpoint = m_controller->streamUrl().trimmed();
+        const QString key = m_controller->streamKey().trimmed();
+        if (endpoint.isEmpty()) {
+            if (error)
+                *error = QStringLiteral("Set a stream URL first.");
+            return std::nullopt;
+        }
+        if (!key.isEmpty()) {
+            if (!endpoint.startsWith(QStringLiteral("srt://"), Qt::CaseInsensitive)
+                && !endpoint.endsWith(QLatin1Char('/'))) {
+                endpoint += QLatin1Char('/');
+            }
+            endpoint += key;
+        }
+        options.streamUrl = endpoint.toStdString();
+        const bool isSrt = endpoint.startsWith(QStringLiteral("srt://"), Qt::CaseInsensitive);
+        options.codec = (isSrt && m_controller->videoCodec() == QStringLiteral("HEVC"))
+            ? recording::VideoCodec::HEVC : recording::VideoCodec::H264;
+        options.bitrateKbps = m_controller->streamBitrateKbps();
+        options.audioChannels = std::min(options.audioChannels, 2);
+    } else {
+        options.outputDirectory = fileSystemPath(m_controller->outputFolder());
+        options.crashResistantMatroska = m_controller->crashResistant();
+        options.container = m_controller->recordingContainer() == QStringLiteral("MP4")
+            ? recording::Container::MP4 : recording::Container::MKV;
+        options.remuxToMp4OnStop = options.container == recording::Container::MKV && m_controller->autoRemux();
+        options.codec = m_controller->videoCodec() == QStringLiteral("HEVC")
+            ? recording::VideoCodec::HEVC : recording::VideoCodec::H264;
+        options.bitrateKbps = m_controller->bitrateKbps();
+    }
+    return options;
+}
+
+void CaptureSessionHost::startRecording()
+{
+    if (m_recordingThread)
+        return;
+    QString err;
+    const auto options = buildMediaOptions(false, &err);
+    if (!options) {
+        emit m_controller->messageRequested(err, QStringLiteral("warning"));
+        return;
+    }
+
     auto error = std::make_shared<QString>();
-    m_recordingThread.reset(QThread::create([this, options, error] { *error = consumeRecording(options); }));
+    m_recordingThread.reset(QThread::create([this, opt = *options, error] {
+        *error = consumeOutput(m_recorder, opt, false);
+    }));
     connect(m_recordingThread.get(), &QThread::finished, this, [this, error] {
         m_recordingThread->wait();
         m_recordingThread.reset();
         m_controller->setLiveRecording(false);
         m_controller->refreshRecordings();
         if (error->isEmpty())
-            emit m_controller->messageRequested(QStringLiteral("Recording finalized."), QStringLiteral("success"));
+            emit m_controller->messageRequested(QStringLiteral("Recording saved."), QStringLiteral("success"));
         else
             emit m_controller->messageRequested(*error, QStringLiteral("error"));
-        if (std::exchange(m_stopAfterRecording, false))
+        if (!m_streamThread && std::exchange(m_stopAfterRecording, false))
             stopCapture();
     });
     m_recordingThread->start();
@@ -1068,6 +1112,41 @@ void CaptureSessionHost::stopRecording()
 {
     if (m_recordingThread)
         m_recordingThread->requestInterruption();
+}
+
+void CaptureSessionHost::startStreaming()
+{
+    if (m_streamThread)
+        return;
+    QString err;
+    const auto options = buildMediaOptions(true, &err);
+    if (!options) {
+        emit m_controller->messageRequested(err, QStringLiteral("warning"));
+        return;
+    }
+
+    auto error = std::make_shared<QString>();
+    m_streamThread.reset(QThread::create([this, opt = *options, error] {
+        *error = consumeOutput(m_streamer, opt, true);
+    }));
+    connect(m_streamThread.get(), &QThread::finished, this, [this, error] {
+        m_streamThread->wait();
+        m_streamThread.reset();
+        m_controller->setLiveStreaming(false);
+        if (error->isEmpty())
+            emit m_controller->messageRequested(QStringLiteral("Stream ended."), QStringLiteral("info"));
+        else
+            emit m_controller->messageRequested(*error, QStringLiteral("error"));
+        if (!m_recordingThread && std::exchange(m_stopAfterRecording, false))
+            stopCapture();
+    });
+    m_streamThread->start();
+}
+
+void CaptureSessionHost::stopStreaming()
+{
+    if (m_streamThread)
+        m_streamThread->requestInterruption();
 }
 
 void CaptureSessionHost::publishRecordingSpace()
@@ -1081,69 +1160,89 @@ void CaptureSessionHost::publishRecordingSpace()
     }, Qt::QueuedConnection);
 }
 
-QString CaptureSessionHost::consumeRecording(const recording::RecordingOptions &options)
+QString CaptureSessionHost::consumeOutput(recording::Recorder &target,
+                                          const recording::RecordingOptions &options,
+                                          bool streaming)
 {
-    if (!m_recorder.start(options))
-        return QString::fromStdString(m_recorder.lastError());
+    if (!target.start(options))
+        return QString::fromStdString(target.lastError());
 
     auto *thread = QThread::currentThread();
-    publishRecordingSpace();
     auto nextSpaceCheck = std::chrono::steady_clock::now() + 5s;
-    m_engine.setRecordingEnabled(true);
-    QMetaObject::invokeMethod(this, [this] {
-        m_controller->setLiveRecording(true);
-        emit m_controller->messageRequested(QStringLiteral("Recording started."), QStringLiteral("success"));
+    if (!streaming) {
+        publishRecordingSpace();
+        m_engine.setRecordingEnabled(true);
+    } else {
+        m_engine.setStreamingEnabled(true);
+    }
+    QMetaObject::invokeMethod(this, [this, streaming] {
+        if (streaming) {
+            m_controller->setLiveStreaming(true);
+            emit m_controller->messageRequested(QStringLiteral("Live!"), QStringLiteral("success"));
+        } else {
+            m_controller->setLiveRecording(true);
+            emit m_controller->messageRequested(QStringLiteral("Recording started."), QStringLiteral("success"));
+        }
     }, Qt::QueuedConnection);
 
     QString error;
     while (!thread->isInterruptionRequested()) {
-        const auto video = m_engine.tryPopRecordingFrame();
-        const auto audio = m_engine.tryPopRecordingAudio();
-        if ((video && !m_recorder.writeVideo(*video)) || (audio && !m_recorder.writeAudio(*audio))) {
-            error = QString::fromStdString(m_recorder.lastError());
+        const auto video = streaming ? m_engine.tryPopStreamingFrame() : m_engine.tryPopRecordingFrame();
+        const auto audio = streaming ? m_engine.tryPopStreamingAudio() : m_engine.tryPopRecordingAudio();
+        if ((video && !target.writeVideo(*video)) || (audio && !target.writeAudio(*audio))) {
+            error = QString::fromStdString(target.lastError());
             break;
         }
         if (!video && !audio) {
-            const auto now = std::chrono::steady_clock::now();
-            if (now >= nextSpaceCheck) {
-                publishRecordingSpace();
-                nextSpaceCheck = now + 5s;
+            if (!streaming) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= nextSpaceCheck) {
+                    publishRecordingSpace();
+                    nextSpaceCheck = now + 5s;
+                }
             }
             std::this_thread::sleep_for(2ms);
         }
     }
-    // Take the bounded tail before disabling the queues, which discards items still in them.
     std::vector<CaptureEngine::VideoFramePtr> pendingVideo;
     std::vector<CaptureEngine::AudioChunkPtr> pendingAudio;
+    const size_t videoCap = streaming ? CaptureEngine::QueueCapacities{}.streamingVideo
+                                      : CaptureEngine::QueueCapacities{}.recordingVideo;
+    const size_t audioCap = streaming ? CaptureEngine::QueueCapacities{}.streamingAudio
+                                      : CaptureEngine::QueueCapacities{}.recordingAudio;
     if (error.isEmpty()) {
-        for (size_t i = 0; i < CaptureEngine::QueueCapacities{}.recordingVideo; ++i) {
-            auto frame = m_engine.tryPopRecordingFrame();
+        for (size_t i = 0; i < videoCap; ++i) {
+            auto frame = streaming ? m_engine.tryPopStreamingFrame() : m_engine.tryPopRecordingFrame();
             if (!frame)
                 break;
             pendingVideo.push_back(std::move(frame));
         }
-        for (size_t i = 0; i < CaptureEngine::QueueCapacities{}.recordingAudio; ++i) {
-            auto chunk = m_engine.tryPopRecordingAudio();
+        for (size_t i = 0; i < audioCap; ++i) {
+            auto chunk = streaming ? m_engine.tryPopStreamingAudio() : m_engine.tryPopRecordingAudio();
             if (!chunk)
                 break;
             pendingAudio.push_back(std::move(chunk));
         }
     }
-    m_engine.setRecordingEnabled(false);
+    if (streaming)
+        m_engine.setStreamingEnabled(false);
+    else
+        m_engine.setRecordingEnabled(false);
+
     for (const auto &frame : pendingVideo) {
-        if (!m_recorder.writeVideo(*frame)) {
-            error = QString::fromStdString(m_recorder.lastError());
+        if (!target.writeVideo(*frame)) {
+            error = QString::fromStdString(target.lastError());
             break;
         }
     }
     for (const auto &chunk : pendingAudio) {
         if (!error.isEmpty())
             break;
-        if (!m_recorder.writeAudio(*chunk))
-            error = QString::fromStdString(m_recorder.lastError());
+        if (!target.writeAudio(*chunk))
+            error = QString::fromStdString(target.lastError());
     }
-    if (!m_recorder.stop() && error.isEmpty())
-        error = QString::fromStdString(m_recorder.lastError());
+    if (!target.stop() && error.isEmpty())
+        error = QString::fromStdString(target.lastError());
     return error;
 }
 

@@ -62,6 +62,16 @@ double jsonNumber(double value) {
     return std::isfinite(value) ? value : 0.0;
 }
 
+template <typename Ring, typename Gen>
+auto tryPopConsumerItem(Ring& ring, Gen& generation) {
+    while (auto item = ring.tryPop()) {
+        if (item->generation == generation.load(std::memory_order_acquire)) {
+            return std::move(item->value);
+        }
+    }
+    return decltype(ring.tryPop()->value){};
+}
+
 } // namespace
 
 CaptureEngine::CaptureEngine() : CaptureEngine(QueueCapacities{}) {}
@@ -69,8 +79,8 @@ CaptureEngine::CaptureEngine() : CaptureEngine(QueueCapacities{}) {}
 CaptureEngine::CaptureEngine(QueueCapacities capacities)
     : previewVideo_(capacities.previewVideo),
       previewAudio_(capacities.previewAudio),
-      recordingVideo_(capacities.recordingVideo, DropPolicy::DropIncoming),
-      recordingAudio_(capacities.recordingAudio, DropPolicy::DropIncoming) {}
+      recording_(capacities.recordingVideo, capacities.recordingAudio),
+      streaming_(capacities.streamingVideo, capacities.streamingAudio) {}
 
 CaptureEngine::~CaptureEngine() {
     close();
@@ -140,6 +150,7 @@ void CaptureEngine::closeLocked() {
     }
 
     setRecordingEnabled(false);
+    setStreamingEnabled(false);
     resetSession();
     authCounters_.reset();
     signal_.store(SignalState::Disconnected, std::memory_order_relaxed);
@@ -166,21 +177,31 @@ SignalState CaptureEngine::signalState() const noexcept {
     return signal_.load(std::memory_order_relaxed);
 }
 
-void CaptureEngine::setRecordingEnabled(bool enabled) {
-    const std::scoped_lock lock(recordingMutex_);
-    const auto generation = recordingGeneration_.load(std::memory_order_relaxed);
-    if (static_cast<bool>(generation & 1U) == enabled) {
+static void setConsumerEnabled(std::mutex& mutex, std::atomic<std::uint64_t>& generation,
+                               bool enabled, auto& video, auto& audio) {
+    const std::scoped_lock lock(mutex);
+    const auto current = generation.load(std::memory_order_relaxed);
+    if (static_cast<bool>(current & 1U) == enabled) {
         return;
     }
-
     if (!enabled) {
-        recordingGeneration_.store(generation + 1, std::memory_order_release);
+        generation.store(current + 1, std::memory_order_release);
     }
-    recordingVideo_.clear();
-    recordingAudio_.clear();
+    video.clear();
+    audio.clear();
     if (enabled) {
-        recordingGeneration_.store(generation + 1, std::memory_order_release);
+        generation.store(current + 1, std::memory_order_release);
     }
+}
+
+void CaptureEngine::setRecordingEnabled(bool enabled) {
+    setConsumerEnabled(recording_.mutex, recording_.generation, enabled,
+                       recording_.video, recording_.audio);
+}
+
+void CaptureEngine::setStreamingEnabled(bool enabled) {
+    setConsumerEnabled(streaming_.mutex, streaming_.generation, enabled,
+                       streaming_.video, streaming_.audio);
 }
 
 CaptureEngine::VideoFramePtr CaptureEngine::tryPopPreviewFrame() {
@@ -194,33 +215,40 @@ CaptureEngine::AudioChunkPtr CaptureEngine::tryPopPreviewAudio() {
 }
 
 CaptureEngine::VideoFramePtr CaptureEngine::tryPopRecordingFrame() {
-    while (auto item = recordingVideo_.tryPop()) {
-        if (item->generation == recordingGeneration_.load(std::memory_order_acquire)) {
-            return std::move(item->value);
-        }
-    }
-    return {};
+    return tryPopConsumerItem(recording_.video, recording_.generation);
 }
 
 CaptureEngine::AudioChunkPtr CaptureEngine::tryPopRecordingAudio() {
-    while (auto item = recordingAudio_.tryPop()) {
-        if (item->generation == recordingGeneration_.load(std::memory_order_acquire)) {
-            return std::move(item->value);
-        }
-    }
-    return {};
+    return tryPopConsumerItem(recording_.audio, recording_.generation);
+}
+
+CaptureEngine::VideoFramePtr CaptureEngine::tryPopStreamingFrame() {
+    return tryPopConsumerItem(streaming_.video, streaming_.generation);
+}
+
+CaptureEngine::AudioChunkPtr CaptureEngine::tryPopStreamingAudio() {
+    return tryPopConsumerItem(streaming_.audio, streaming_.generation);
 }
 
 void CaptureEngine::resetSession() {
-    const std::scoped_lock lock(recordingMutex_);
+    {
+        const std::scoped_lock lock(recording_.mutex);
+        recording_.video.clear();
+        recording_.audio.clear();
+        recording_.video.resetStatistics();
+        recording_.audio.resetStatistics();
+    }
+    {
+        const std::scoped_lock lock(streaming_.mutex);
+        streaming_.video.clear();
+        streaming_.audio.clear();
+        streaming_.video.resetStatistics();
+        streaming_.audio.resetStatistics();
+    }
     previewVideo_.clear();
     previewAudio_.clear();
-    recordingVideo_.clear();
-    recordingAudio_.clear();
     previewVideo_.resetStatistics();
     previewAudio_.resetStatistics();
-    recordingVideo_.resetStatistics();
-    recordingAudio_.resetStatistics();
     leftDbfs_.store(silenceDbfs, std::memory_order_relaxed);
     rightDbfs_.store(silenceDbfs, std::memory_order_relaxed);
     audioSampleRate_.store(0, std::memory_order_relaxed);
@@ -233,7 +261,8 @@ void CaptureEngine::onVideo(VideoFrame frame) {
     if (!isRunning()) {
         return;
     }
-    const auto generation = recordingGeneration_.load(std::memory_order_acquire);
+    const auto recGen = recording_.generation.load(std::memory_order_acquire);
+    const auto streamGen = streaming_.generation.load(std::memory_order_acquire);
     const auto arrival = nowNs();
     std::int64_t noFrame = 0;
     firstVideoNs_.compare_exchange_strong(noFrame, arrival, std::memory_order_relaxed);
@@ -242,8 +271,11 @@ void CaptureEngine::onVideo(VideoFrame frame) {
 
     auto value = std::make_shared<const VideoFrame>(std::move(frame));
     previewVideo_.tryPush(value);
-    if (generation & 1U) {
-        recordingVideo_.tryPush({generation, std::move(value)});
+    if (recGen & 1U) {
+        recording_.video.tryPush({recGen, value});
+    }
+    if (streamGen & 1U) {
+        streaming_.video.tryPush({streamGen, std::move(value)});
     }
 }
 
@@ -251,7 +283,8 @@ void CaptureEngine::onAudio(AudioChunk chunk) {
     if (!isRunning() || chunk.channels < 1 || chunk.sampleRate < 1) {
         return;
     }
-    const auto generation = recordingGeneration_.load(std::memory_order_acquire);
+    const auto recGen = recording_.generation.load(std::memory_order_acquire);
+    const auto streamGen = streaming_.generation.load(std::memory_order_acquire);
     int left = 0;
     int right = 0;
     const auto channels = static_cast<std::size_t>(chunk.channels);
@@ -268,8 +301,11 @@ void CaptureEngine::onAudio(AudioChunk chunk) {
 
     auto value = std::make_shared<const AudioChunk>(std::move(chunk));
     previewAudio_.tryPush(value);
-    if (generation & 1U) {
-        recordingAudio_.tryPush({generation, std::move(value)});
+    if (recGen & 1U) {
+        recording_.audio.tryPush({recGen, value});
+    }
+    if (streamGen & 1U) {
+        streaming_.audio.tryPush({streamGen, std::move(value)});
     }
 }
 
@@ -311,9 +347,9 @@ DiagnosticsSnapshot CaptureEngine::diagnostics() const {
         snapshot.videoFpsDelivered = static_cast<double>(frames - 1) * 1.0e9 / (last - first);
     }
 
-    const auto lostVideo = previewVideo_.droppedCount() + recordingVideo_.droppedCount();
+    const auto lostVideo = previewVideo_.droppedCount() + recording_.video.droppedCount() + streaming_.video.droppedCount();
     snapshot.droppedFrames += lostVideo;
-    snapshot.bufferOverruns += lostVideo + previewAudio_.overrunCount() + recordingAudio_.overrunCount();
+    snapshot.bufferOverruns += lostVideo + previewAudio_.overrunCount() + recording_.audio.overrunCount() + streaming_.audio.overrunCount();
     return snapshot;
 }
 

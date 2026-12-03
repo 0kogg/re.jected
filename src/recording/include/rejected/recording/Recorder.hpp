@@ -32,6 +32,7 @@ struct RecordingOptions {
     bool preferHardware{true};
     bool crashResistantMatroska{true};
     bool remuxToMp4OnStop{};
+    std::string streamUrl;
 };
 
 class Recorder {

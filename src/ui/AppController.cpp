@@ -101,6 +101,11 @@ AppController::AppController(QObject *parent)
     connect(m_recordingTimer, &QTimer::timeout,
             this, &AppController::updateRecordingClock);
 
+    m_streamTimer = new QTimer(this);
+    m_streamTimer->setInterval(500);
+    connect(m_streamTimer, &QTimer::timeout,
+            this, &AppController::updateStreamClock);
+
     loadSettings();
     buildDevices();
     buildCompatibility();
@@ -143,6 +148,7 @@ void AppController::attachCaptureEngine(rejected::core::CaptureEngine *engine)
         m_usbThroughputText.clear();
         emit captureStateChanged();
         setLiveRecording(false);
+        setLiveStreaming(false);
         m_authCountersRead = m_authReadCount > 0;
         m_authCounterStatus.clear();
         buildAuthCounters();
@@ -236,6 +242,23 @@ void AppController::setLiveRecording(bool recording)
     }
     m_recording = recording;
     emit recordingChanged();
+}
+
+void AppController::setLiveStreaming(bool streaming)
+{
+    if (m_streaming == streaming)
+        return;
+    if (streaming) {
+        m_streamStarted = QDateTime::currentDateTime();
+        m_streamTime = QStringLiteral("00:00:00");
+        m_streamTimer->start();
+        emit streamTimeChanged();
+    } else {
+        updateStreamClock();
+        m_streamTimer->stop();
+    }
+    m_streaming = streaming;
+    emit streamingChanged();
 }
 
 void AppController::setRecordingSpace(qint64 bytes)
@@ -547,6 +570,101 @@ void AppController::updateRecordingClock()
         return;
     m_recordingTime = clock;
     emit recordingTimeChanged();
+}
+
+void AppController::updateStreamClock()
+{
+    if (!m_streaming)
+        return;
+    const qint64 seconds = m_streamStarted.secsTo(QDateTime::currentDateTime());
+    const QString clock = formatClock(seconds);
+    if (m_streamTime == clock)
+        return;
+    m_streamTime = clock;
+    emit streamTimeChanged();
+}
+
+void AppController::startStreaming()
+{
+    if (m_engine) {
+        emit streamingStartRequested();
+        return;
+    }
+
+    if (m_streaming)
+        return;
+    if (!m_deviceReady) {
+        emit messageRequested(QStringLiteral("No ready capture device."), QStringLiteral("warning"));
+        return;
+    }
+    if (m_streamUrl.trimmed().isEmpty()) {
+        emit messageRequested(QStringLiteral("Set a stream URL first."), QStringLiteral("warning"));
+        return;
+    }
+
+    m_streaming = true;
+    m_streamStarted = QDateTime::currentDateTime();
+    m_streamTime = QStringLiteral("00:00:00");
+    m_streamTimer->start();
+    emit streamingChanged();
+    emit streamTimeChanged();
+    emit messageRequested(QStringLiteral("Live stream started."), QStringLiteral("success"));
+}
+
+void AppController::stopStreaming()
+{
+    if (m_engine) {
+        emit streamingStopRequested();
+        return;
+    }
+    if (!m_streaming)
+        return;
+    m_streaming = false;
+    m_streamTimer->stop();
+    updateStreamClock();
+    emit streamingChanged();
+    emit messageRequested(QStringLiteral("Stream stopped."), QStringLiteral("info"));
+}
+
+void AppController::toggleStreaming()
+{
+    if (m_streaming)
+        stopStreaming();
+    else
+        startStreaming();
+}
+
+void AppController::setStreamUrl(const QString &url)
+{
+    const QString trimmed = url.trimmed();
+    if (m_streamUrl == trimmed)
+        return;
+    m_streamUrl = trimmed;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("stream/url"), m_streamUrl);
+    emit streamUrlChanged();
+}
+
+void AppController::setStreamKey(const QString &key)
+{
+    const QString trimmed = key.trimmed();
+    if (m_streamKey == trimmed)
+        return;
+    m_streamKey = trimmed;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("stream/key"), m_streamKey);
+    emit streamKeyChanged();
+}
+
+void AppController::setStreamBitrateKbps(int kbps)
+{
+    const int clamped = std::clamp(kbps, 1000, 20000);
+    if (m_streamBitrateKbps == clamped)
+        return;
+    m_streamBitrateKbps = clamped;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("stream/bitrateKbps"), m_streamBitrateKbps);
+    emit streamBitrateKbpsChanged();
 }
 
 void AppController::takeScreenshot()
@@ -1246,6 +1364,8 @@ void AppController::restoreDefaults()
     setOutputFolder(defaultOutputFolder());
     setCrashResistant(true);
     setAutoRemux(true);
+    setStreamUrl(QStringLiteral("rtmp://live.twitch.tv/app/"));
+    setStreamBitrateKbps(6000);
     emit messageRequested(QStringLiteral("Defaults restored."),
                           QStringLiteral("info"));
 }
@@ -1327,6 +1447,12 @@ void AppController::loadSettings()
                                     defaultOutputFolder()).toString();
     if (m_outputFolder.trimmed().isEmpty())
         m_outputFolder = defaultOutputFolder();
+
+    m_streamUrl = settings.value(QStringLiteral("stream/url"),
+                                 QStringLiteral("rtmp://live.twitch.tv/app/")).toString().trimmed();
+    m_streamKey = settings.value(QStringLiteral("stream/key")).toString().trimmed();
+    m_streamBitrateKbps = std::clamp(
+        settings.value(QStringLiteral("stream/bitrateKbps"), 6000).toInt(), 1000, 20000);
 
     QString channel;
 #ifdef REJECTED_CHANNEL

@@ -41,7 +41,7 @@ Item {
             PageHeader {
                 Layout.fillWidth: true
                 title: "Settings"
-                subtitle: "Hardware acceleration, capture transport and recording"
+                subtitle: "Hardware, capture, recording & go live"
 
                 AppButton {
                     text: "Restore defaults"
@@ -66,7 +66,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
                         title: "Appearance"
-                        subtitle: "Dark is the default. Light mode keeps the same red accent."
+                        subtitle: ""
                         iconName: "settings"
 
                         RowLayout {
@@ -83,13 +83,6 @@ Item {
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontBase
                                     font.weight: Theme.weightMedium
-                                }
-
-                                Text {
-                                    text: "Applies immediately to every view."
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fontXs
                                 }
                             }
 
@@ -164,15 +157,6 @@ Item {
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontBase
                                     font.weight: Theme.weightMedium
-                                }
-
-                                Text {
-                                    text: "Short transitions for hover, meters and navigation."
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fontXs
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -368,7 +352,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
                         title: "Recording"
-                        subtitle: "Container, encoder and destination for new captures."
+                        subtitle: ""
                         iconName: "recordings"
 
                         RowLayout {
@@ -714,6 +698,165 @@ Item {
                                 onToggled: (checked) => {
                                     if (root.controller)
                                         root.controller.setAutoRemux(checked)
+                                }
+                            }
+                        }
+                    }
+
+                    SectionCard {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        title: "Live stream (RTMP / SRT)"
+                        subtitle: ""
+                        iconName: "capture"
+
+                        property bool revealKey: false
+                        id: streamSettingsCard
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { label: "Twitch", url: "rtmp://live.twitch.tv/app/" },
+                                    { label: "YouTube", url: "rtmp://a.rtmp.youtube.com/live2/" },
+                                    { label: "Kick", url: "rtmps://fa723fc1b171.global-contribute.live-video.net/app/" },
+                                    { label: "SRT", url: "srt://127.0.0.1:9000?mode=caller" }
+                                ]
+
+                                AppButton {
+                                    id: streamPresetBtn
+                                    required property var modelData
+                                    text: streamPresetBtn.modelData.label
+                                    variant: "ghost"
+                                    compact: true
+                                    onClicked: if (root.controller) {
+                                        root.controller.setStreamUrl(streamPresetBtn.modelData.url)
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                text: "Ingest URL"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontBase
+                                font.weight: Theme.weightMedium
+                            }
+
+                            TextField {
+                                id: settingsStreamUrlField
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 36
+                                placeholderText: "rtmp://live.twitch.tv/app/ or srt://..."
+                                text: root.controller ? root.controller.streamUrl : ""
+                                color: Theme.textPrimary
+                                placeholderTextColor: Theme.textFaint
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.fontXs
+                                onEditingFinished: if (root.controller) {
+                                    root.controller.setStreamUrl(text)
+                                }
+                                background: Rectangle {
+                                    radius: Theme.radiusSm
+                                    color: Theme.surfaceSunken
+                                    border.width: 1
+                                    border.color: settingsStreamUrlField.activeFocus ? Theme.accent : Theme.border
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                text: "Stream key"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fontBase
+                                font.weight: Theme.weightMedium
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                TextField {
+                                    id: settingsStreamKeyField
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 36
+                                    placeholderText: "Optional for SRT"
+                                    echoMode: streamSettingsCard.revealKey ? TextInput.Normal : TextInput.Password
+                                    text: root.controller ? root.controller.streamKey : ""
+                                    color: Theme.textPrimary
+                                    placeholderTextColor: Theme.textFaint
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fontXs
+                                    onEditingFinished: if (root.controller) {
+                                        root.controller.setStreamKey(text)
+                                    }
+                                    background: Rectangle {
+                                        radius: Theme.radiusSm
+                                        color: Theme.surfaceSunken
+                                        border.width: 1
+                                        border.color: settingsStreamKeyField.activeFocus ? Theme.accent : Theme.border
+                                    }
+                                }
+
+                                AppButton {
+                                    text: streamSettingsCard.revealKey ? "Hide" : "Show"
+                                    variant: "ghost"
+                                    compact: true
+                                    onClicked: streamSettingsCard.revealKey = !streamSettingsCard.revealKey
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Text {
+                                    text: "Stream bitrate"
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fontBase
+                                    font.weight: Theme.weightMedium
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Text {
+                                    text: root.controller
+                                        ? (root.controller.streamBitrateKbps / 1000).toFixed(1) + " Mbps"
+                                        : "6.0 Mbps"
+                                    color: Theme.textSecondary
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fontXs
+                                }
+                            }
+
+                            AppSlider {
+                                Layout.fillWidth: true
+                                value: root.controller
+                                    ? (root.controller.streamBitrateKbps - 1000) / 19000 : 0.26
+                                onMoved: (value) => {
+                                    if (root.controller) {
+                                        root.controller.setStreamBitrateKbps(
+                                            Math.round((1000 + value * 19000) / 500) * 500)
+                                    }
                                 }
                             }
                         }

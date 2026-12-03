@@ -50,19 +50,26 @@ private:
 
     void startRecording();
     void stopRecording();
+    void startStreaming();
+    void stopStreaming();
+    std::optional<rejected::recording::RecordingOptions> buildMediaOptions(bool streaming, QString *error) const;
     void publishRecordingSpace();
-    QString consumeRecording(const rejected::recording::RecordingOptions &options);
+    QString consumeOutput(rejected::recording::Recorder &target,
+                          const rejected::recording::RecordingOptions &options,
+                          bool streaming);
     void remuxRecording(const QString &path);
 
     QPointer<AppController> m_controller;
     rejected::core::DeviceRegistry m_registry;
     rejected::core::CaptureEngine m_engine;
     rejected::recording::Recorder m_recorder;
+    rejected::recording::Recorder m_streamer;
     QThread m_backendThread;
     QObject *m_backendContext;
     QTimer m_previewTimer;
     QTimer m_diagnosticsTimer;
     std::unique_ptr<QThread> m_recordingThread;
+    std::unique_ptr<QThread> m_streamThread;
     std::unique_ptr<QThread> m_remuxThread;
     std::unique_ptr<QAudioSink> m_audioSink;
     QIODevice *m_audioOutput{};

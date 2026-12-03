@@ -153,6 +153,14 @@ const char* extension(Container container) {
     return container == Container::MKV ? ".mkv" : ".mp4";
 }
 
+bool isStreamUrl(std::string_view url) {
+    return url.rfind("rtmp://", 0) == 0 || url.rfind("rtmps://", 0) == 0 || url.rfind("srt://", 0) == 0;
+}
+
+const char* streamMuxerName(std::string_view url) {
+    return url.rfind("srt://", 0) == 0 ? "mpegts" : "flv";
+}
+
 OutputPtr makeOutput(Container container, const fs::path& path, std::string* error) {
     AVFormatContext* context = nullptr;
     const auto url = utf8Path(path);
@@ -161,6 +169,42 @@ OutputPtr makeOutput(Container container, const fs::path& path, std::string* err
         fail(error, ffmpegError("Could not open the container format", result));
     }
     return OutputPtr(context);
+}
+
+OutputPtr makeStreamOutput(const std::string& streamUrl, std::string* error) {
+    avformat_network_init();
+    AVFormatContext* context = nullptr;
+    const int result = avformat_alloc_output_context2(
+        &context, nullptr, streamMuxerName(streamUrl), streamUrl.c_str());
+    if (result < 0) {
+        fail(error, ffmpegError("Could not initialize the stream muxer", result));
+    }
+    return OutputPtr(context);
+}
+
+bool openStreamOutput(AVFormatContext& output, const std::string& streamUrl,
+                      AVDictionary** muxOptions, std::string* error) {
+    Dictionary ioOptions;
+    av_dict_set(&ioOptions.values, "rw_timeout", "5000000", 0);
+    if (streamUrl.rfind("srt://", 0) == 0) {
+        av_dict_set(&ioOptions.values, "timeout", "5000000", 0);
+    }
+
+    int result = avio_open2(&output.pb, output.url, AVIO_FLAG_WRITE, nullptr, &ioOptions.values);
+    if (result >= 0) {
+        result = avformat_write_header(&output, muxOptions);
+    }
+    if (result >= 0 && output.pb) {
+        avio_flush(output.pb);
+        result = output.pb->error;
+    }
+    if (result < 0) {
+        if (output.pb) {
+            avio_closep(&output.pb);
+        }
+        return fail(error, ffmpegError("Could not connect to ingest server", result));
+    }
+    return true;
 }
 
 bool openOutput(AVFormatContext& output, const fs::path& path, AVDictionary** options, std::string* error) {
@@ -319,11 +363,17 @@ CodecPtr openVideoEncoder(const RecordingOptions& options, bool globalHeader, st
         context->time_base = av_inv_q(fps);
         context->framerate = fps;
         context->pix_fmt = candidate.pixelFormat;
-        const auto gop = std::max(1, static_cast<int>(std::lround(options.fps)));
+        const auto gop = options.streamUrl.empty()
+            ? std::max(1, static_cast<int>(std::lround(options.fps)))
+            : std::max(1, static_cast<int>(std::lround(options.fps * 2.0)));
         context->gop_size = gop;
         context->max_b_frames = 0;
         if (options.codec != VideoCodec::FFV1) {
             context->bit_rate = static_cast<std::int64_t>(options.bitrateKbps) * 1000;
+            if (!options.streamUrl.empty()) {
+                context->rc_max_rate = context->bit_rate;
+                context->rc_buffer_size = context->bit_rate * 2;
+            }
         }
         if (globalHeader) {
             context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -673,38 +723,53 @@ bool Recorder::start(const RecordingOptions& options) {
                                  options.audioChannels > 8)) {
         return fail(&lastError_, "Invalid recording audio sample rate or channel count.");
     }
-    if (options.codec == VideoCodec::FFV1 &&
-        (options.container == Container::MP4 || options.remuxToMp4OnStop)) {
-        return fail(&lastError_, "FFV1 recording requires MKV and cannot be remuxed to MP4.");
-    }
-    if (options.fileName.has_parent_path() || options.fileName.has_root_path() ||
-        options.fileName == "." || options.fileName == "..") {
-        return fail(&lastError_, "The recording name must be a filename within the output directory.");
+
+    const bool streaming = !options.streamUrl.empty();
+    fs::path path;
+    if (streaming) {
+        if (!isStreamUrl(options.streamUrl)) {
+            return fail(&lastError_, "Stream URL must start with rtmp://, rtmps://, or srt://.");
+        }
+        if (options.codec == VideoCodec::FFV1) {
+            return fail(&lastError_, "FFV1 is not supported for live streaming.");
+        }
+    } else {
+        if (options.codec == VideoCodec::FFV1 &&
+            (options.container == Container::MP4 || options.remuxToMp4OnStop)) {
+            return fail(&lastError_, "FFV1 recording requires MKV and cannot be remuxed to MP4.");
+        }
+        if (options.fileName.has_parent_path() || options.fileName.has_root_path() ||
+            options.fileName == "." || options.fileName == "..") {
+            return fail(&lastError_, "The recording name must be a filename within the output directory.");
+        }
+
+        std::error_code fileError;
+        const auto directory = fs::absolute(options.outputDirectory.empty() ? fs::path(".") : options.outputDirectory,
+                                            fileError);
+        if (fileError) {
+            return fail(&lastError_, "Could not resolve the output directory: " + fileError.message());
+        }
+        fs::create_directories(directory, fileError);
+        if (fileError) {
+            return fail(&lastError_, "Could not create the output directory: " + fileError.message());
+        }
+
+        auto name = options.fileName;
+        if (name.empty()) {
+            const auto now = std::chrono::system_clock::now().time_since_epoch();
+            const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
+            name = "REjected-" + std::to_string(micros);
+        }
+        if (!name.has_extension()) {
+            name += extension(options.container);
+        }
+        path = directory / name;
     }
 
-    std::error_code fileError;
-    const auto directory = fs::absolute(options.outputDirectory.empty() ? fs::path(".") : options.outputDirectory,
-                                        fileError);
-    if (fileError) {
-        return fail(&lastError_, "Could not resolve the output directory: " + fileError.message());
-    }
-    fs::create_directories(directory, fileError);
-    if (fileError) {
-        return fail(&lastError_, "Could not create the output directory: " + fileError.message());
-    }
-
-    auto name = options.fileName;
-    if (name.empty()) {
-        const auto now = std::chrono::system_clock::now().time_since_epoch();
-        const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
-        name = "REjected-" + std::to_string(micros);
-    }
-    if (!name.has_extension()) {
-        name += extension(options.container);
-    }
-    const auto path = directory / name;
     auto state = std::make_unique<Impl>();
-    state->output = makeOutput(options.container, path, &lastError_);
+    state->output = streaming
+        ? makeStreamOutput(options.streamUrl, &lastError_)
+        : makeOutput(options.container, path, &lastError_);
     if (!state->output) {
         return false;
     }
@@ -747,16 +812,27 @@ bool Recorder::start(const RecordingOptions& options) {
     }
 
     Dictionary muxOptions;
-    if (options.container == Container::MKV && options.crashResistantMatroska) {
+    if (streaming) {
         state->output->flags |= AVFMT_FLAG_FLUSH_PACKETS;
         state->output->max_interleave_delta = 1'000'000;
-        av_dict_set(&muxOptions.values, "cluster_time_limit", "1000", 0);
-        av_dict_set(&muxOptions.values, "cluster_size_limit", "1048576", 0);
+        if (std::string_view(streamMuxerName(options.streamUrl)) == "flv") {
+            av_dict_set(&muxOptions.values, "flvflags", "no_duration_filesize", 0);
+        }
+        if (!openStreamOutput(*state->output, options.streamUrl, &muxOptions.values, &lastError_)) {
+            return false;
+        }
+    } else {
+        if (options.container == Container::MKV && options.crashResistantMatroska) {
+            state->output->flags |= AVFMT_FLAG_FLUSH_PACKETS;
+            state->output->max_interleave_delta = 1'000'000;
+            av_dict_set(&muxOptions.values, "cluster_time_limit", "1000", 0);
+            av_dict_set(&muxOptions.values, "cluster_size_limit", "1048576", 0);
+        }
+        if (!openOutput(*state->output, path, &muxOptions.values, &lastError_)) {
+            return false;
+        }
+        outputPath_ = path;
     }
-    if (!openOutput(*state->output, path, &muxOptions.values, &lastError_)) {
-        return false;
-    }
-    outputPath_ = path;
     encoderName_ = state->video->codec->name;
     startedAt_ = std::chrono::steady_clock::now();
     impl_ = std::move(state);
@@ -843,7 +919,7 @@ bool Recorder::stop() {
     if (!lastError_.empty()) {
         return false;
     }
-    if (options_.container == Container::MKV && options_.remuxToMp4OnStop) {
+    if (options_.streamUrl.empty() && options_.container == Container::MKV && options_.remuxToMp4OnStop) {
         auto mp4 = outputPath_;
         mp4.replace_extension(".mp4");
         return remux(outputPath_, mp4, Container::MP4, &lastError_);
