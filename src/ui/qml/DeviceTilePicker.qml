@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 
 Item {
     id: root
@@ -39,17 +40,22 @@ Item {
                 readonly property string subtitleText: modelData.subtitle && modelData.subtitle.length > 0
                     ? modelData.subtitle : (modelData.model ? modelData.model : "")
 
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.name
+                Keys.onReturnPressed: root.activated(index)
+                Keys.onSpacePressed: root.activated(index)
                 width: root.tileWidth
                 height: root.tileHeight
                 radius: Theme.radiusMd
                 color: selected
                     ? Theme.surfaceElevated
                     : (tileMouse.containsMouse && root.enabled ? Theme.surfaceElevated : Theme.surface)
-                border.width: selected ? 1.5 : 1
-                border.color: selected
-                    ? Theme.accent
+                border.width: activeFocus ? 2 : 1
+                border.color: selected || activeFocus
+                    ? Theme.transport
                     : (tileMouse.containsMouse && root.enabled ? Theme.border : Theme.borderSoft)
-                opacity: root.enabled ? (present ? 1.0 : 0.72) : 0.55
+                opacity: root.enabled ? (present ? 1.0 : 0.9) : 0.55
                 scale: tileMouse.pressed && root.enabled ? 0.97 : (tileMouse.containsMouse && root.enabled ? 1.015 : 1.0)
 
                 Rectangle {
@@ -57,7 +63,7 @@ Item {
                     radius: parent.radius
                     visible: tile.selected
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Theme.withAlpha(Theme.accent, 0.10) }
+                        GradientStop { position: 0.0; color: Theme.withAlpha(Theme.transport, 0.10) }
                         GradientStop { position: 0.55; color: "transparent" }
                     }
                 }
@@ -88,26 +94,37 @@ Item {
                             color: tile.present ? Theme.success : Theme.textFaint
                         }
 
+                        Text {
+                            text: tile.present ? "Connected" : "Offline"
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontMicro
+                            color: Theme.textMuted
+                        }
                         Item { Layout.fillWidth: true }
 
                         Rectangle {
                             visible: tile.tagText.length > 0
                             implicitHeight: 18
-                            implicitWidth: tagLabel.implicitWidth + 10
+                            implicitWidth: Math.min(tagLabel.implicitWidth + 12, tile.width - 108)
                             radius: Theme.radiusPill
                             color: tile.selected
-                                ? Theme.accentSoft
+                                ? Theme.transportSoft
                                 : Theme.withAlpha(Theme.textPrimary, Theme.darkMode ? 0.06 : 0.05)
                             border.width: 1
                             border.color: tile.selected
-                                ? Theme.withAlpha(Theme.accent, 0.35)
+                                ? Theme.withAlpha(Theme.transport, 0.35)
                                 : Theme.borderSoft
 
                             Text {
                                 id: tagLabel
-                                anchors.centerIn: parent
+                                anchors.fill: parent
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                verticalAlignment: Text.AlignVCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
                                 text: tile.tagText
-                                color: tile.selected ? Theme.accent : Theme.textMuted
+                                color: tile.selected ? Theme.transport : Theme.textMuted
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.weight: Theme.weightMedium
@@ -144,7 +161,7 @@ Item {
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fontSm
                             font.weight: tile.selected ? Theme.weightSemiBold : Theme.weightMedium
-                            horizontalAlignment: Text.AlignHCenter
+                            horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
                         }
 
@@ -155,11 +172,15 @@ Item {
                             color: Theme.textMuted
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            horizontalAlignment: Text.AlignHCenter
+                            horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
                         }
                     }
                 }
+
+                ToolTip.text: tagText
+                ToolTip.visible: tileMouse.containsMouse && tagLabel.truncated
+                ToolTip.delay: 450
 
                 MouseArea {
                     id: tileMouse

@@ -17,42 +17,46 @@ QtObject {
     property bool animationsEnabled: true
 
     // ── Surfaces ────────────────────────────────────────────────────────────
-    readonly property color background: darkMode ? "#090A0D" : "#F3F5F8"
-    readonly property color chrome: darkMode ? "#0D0F14" : "#FFFFFF"
-    readonly property color surface: darkMode ? "#12141B" : "#FFFFFF"
-    readonly property color surfaceElevated: darkMode ? "#1B1E28" : "#ECEFF4"
-    readonly property color surfaceSunken: darkMode ? "#0B0C10" : "#EAECEF"
-    readonly property color border: darkMode ? "#252936" : "#DCE0E7"
-    readonly property color borderSoft: darkMode ? "#191C26" : "#E7EAEF"
+    readonly property color background: darkMode ? "#100f0f" : "#f0f0f3"
+    readonly property color chrome: darkMode ? "#151518" : "#FFFFFF"
+    readonly property color surface: darkMode ? "#1c1d22" : "#FFFFFF"
+    readonly property color surfaceElevated: darkMode ? "#282931" : "#e9e9ee"
+    readonly property color surfaceSunken: darkMode ? "#16161a" : "#f4f4f7"
+    readonly property color border: darkMode ? "#383940" : "#cbccd3"
+    readonly property color borderSoft: darkMode ? "#2e2f36" : "#dedfe5"
     readonly property color highlight: darkMode ? "#12FFFFFF" : "#66FFFFFF"
 
     // ── Accent & state ──────────────────────────────────────────────────────
-    readonly property color accent: "#FF4545"
+    readonly property color coral: "#ff4545"
+    readonly property color indigo: "#4547ff"
+    readonly property color transport: darkMode ? "#aaaaFF" : "#4244ad"
+    readonly property color transportSoft: withAlpha(transport, darkMode ? 0.13 : 0.10)
+    readonly property color accent: darkMode ? coral : "#b62636"
     readonly property color accentHover: darkMode ? "#FF6262" : "#EE3535"
     readonly property color accentSoft: withAlpha(accent, darkMode ? 0.14 : 0.10)
-    readonly property color success: darkMode ? "#4BD69B" : "#2BB67D"
+    readonly property color success: darkMode ? "#74d6ad" : "#006644"
     readonly property color successSoft: withAlpha(success, darkMode ? 0.13 : 0.10)
-    readonly property color warning: darkMode ? "#D6B44B" : "#C59B27"
+    readonly property color warning: darkMode ? "#e6bb75" : "#805406"
     readonly property color warningSoft: withAlpha(warning, darkMode ? 0.13 : 0.10)
-    readonly property color danger: darkMode ? "#FF6B6B" : "#D93A3A"
+    readonly property color danger: darkMode ? "#FF6B6B" : "#ae273a"
     readonly property color dangerSoft: withAlpha(danger, darkMode ? 0.13 : 0.10)
 
     // ── Text ────────────────────────────────────────────────────────────────
-    readonly property color textPrimary: darkMode ? "#F0F0F4" : "#141519"
-    readonly property color textSecondary: darkMode ? "#B9BDC8" : "#454A56"
-    readonly property color textMuted: darkMode ? "#8E92A0" : "#6B7080"
-    readonly property color textFaint: darkMode ? "#5D616E" : "#9BA1AD"
-    readonly property color textOnAccent: "#FFFFFF"
+    readonly property color textPrimary: darkMode ? "#e9e9eb" : "#141519"
+    readonly property color textSecondary: darkMode ? "#c2c1c8" : "#454A56"
+    readonly property color textMuted: darkMode ? "#a3a3ae" : "#565862"
+    readonly property color textFaint: darkMode ? "#9695a1" : "#62636e"
+    readonly property color textOnAccent: darkMode ? "#100f0f" : "#ffffff"
 
     // ── Meters & media ──────────────────────────────────────────────────────
-    readonly property color meterInactive: darkMode ? "#23252C" : "#E1E5EB"
+    readonly property color meterInactive: darkMode ? "#383940" : "#E1E5EB"
     readonly property color meterTrack: darkMode ? "#15161A" : "#EEF1F5"
-    readonly property color previewBackground: "#0B0C0F"
+    readonly property color previewBackground: "#09090c"
     readonly property color scrim: "#B3000000"
 
     // ── Geometry ────────────────────────────────────────────────────────────
-    readonly property int radiusSm: 8
-    readonly property int radiusMd: 12
+    readonly property int radiusSm: 6
+    readonly property int radiusMd: 9
     readonly property int radiusLg: 16
     readonly property int radiusPill: 999
 
@@ -63,8 +67,8 @@ QtObject {
     readonly property int spaceXl: 24
     readonly property int space2xl: 32
 
-    readonly property int topBarHeight: 54
-    readonly property int navRailWidth: 68
+    readonly property int topBarHeight: 58
+    readonly property int navRailWidth: 88
     readonly property int controlHeight: 36
 
     // ── Typography ──────────────────────────────────────────────────────────
@@ -77,7 +81,7 @@ QtObject {
     readonly property int fontBase: 13
     readonly property int fontMd: 14
     readonly property int fontLg: 16
-    readonly property int fontXl: 22
+    readonly property int fontXl: 26
     readonly property int fontHero: 30
 
     readonly property int weightRegular: Font.Normal
@@ -109,7 +113,9 @@ QtObject {
         switch (tone) {
         case "success": return success
         case "warning": return warning
+        case "error":
         case "danger": return danger
+        case "transport": return transport
         case "accent": return accent
         case "muted": return textMuted
         default: return textPrimary
@@ -120,7 +126,9 @@ QtObject {
         switch (tone) {
         case "success": return successSoft
         case "warning": return warningSoft
+        case "error":
         case "danger": return dangerSoft
+        case "transport": return transportSoft
         case "accent": return accentSoft
         default: return darkMode ? withAlpha(textPrimary, 0.06) : withAlpha(textPrimary, 0.05)
         }

@@ -1,80 +1,48 @@
 import QtQuick
 import QtQuick.Controls
 
-Item {
+Button {
     id: root
 
     property string iconName: ""
     property string label: ""
     property bool active: false
-    signal clicked()
 
-    implicitWidth: Theme.navRailWidth
-    implicitHeight: 52
+    implicitWidth: Theme.navRailWidth - 16
+    implicitHeight: 58
+    text: label
+    display: AbstractButton.TextUnderIcon
+    leftPadding: 2
+    rightPadding: 2
+    spacing: 4
+    font.family: Theme.fontUi
+    font.weight: active ? Theme.weightSemiBold : Theme.weightMedium
+    font.pixelSize: Theme.fontMicro
+    palette.buttonText: active ? Theme.textPrimary : Theme.textMuted
+    icon.source: Theme.icon(iconName)
+    icon.color: active ? Theme.transport : Theme.textMuted
+    icon.width: 20
+    icon.height: 20
+    ToolTip.text: label
+    ToolTip.visible: hovered
+    ToolTip.delay: 600
 
-    Rectangle {
-        id: indicator
-        width: 3
-        height: root.active ? 22 : 8
-        radius: 1.5
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        color: Theme.accent
-        opacity: root.active ? 1 : 0
-        visible: opacity > 0
-        Behavior on height {
-            NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-        }
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
-        }
-    }
-
-    Rectangle {
-        id: background
-        width: 42
-        height: 42
-        radius: Theme.radiusMd
-        anchors.centerIn: parent
-        scale: mouse.pressed ? 0.92 : 1.0
-        color: root.active ? Theme.accentSoft
-                           : (mouse.containsMouse ? Theme.surfaceElevated : "transparent")
-        border.width: root.active ? 1 : 0
-        border.color: Theme.withAlpha(Theme.accent, 0.30)
-        Behavior on scale {
-            NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
-        }
-        Behavior on color {
-            ColorAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
-        }
-
-        Image {
-            anchors.centerIn: parent
-            source: Theme.icon(root.iconName)
-            sourceSize.width: 21
-            sourceSize.height: 21
-            width: 21
-            height: 21
-            opacity: root.active ? 1.0 : (mouse.containsMouse ? 0.9 : 0.66)
-            Behavior on opacity {
-                NumberAnimation { duration: Theme.durationFast }
+    background: Rectangle {
+        radius: Theme.radiusSm
+        color: root.active ? Theme.transportSoft : (root.hovered ? Theme.surfaceElevated : "transparent")
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Theme.transport
+        Rectangle {
+            visible: root.active
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3
+            height: 24
+            radius: 1.5
+            gradient: Gradient {
+                GradientStop { position: 0; color: Theme.coral }
+                GradientStop { position: 1; color: Theme.indigo }
             }
         }
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
-    }
-
-    ToolTip {
-        text: root.label
-        visible: mouse.containsMouse
-        delay: 450
-        font.family: Theme.fontUi
-        font.pixelSize: Theme.fontXs
     }
 }

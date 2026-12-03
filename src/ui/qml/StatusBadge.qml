@@ -8,13 +8,13 @@ Rectangle {
     property bool dot: false
     property bool compact: false
 
-    implicitHeight: compact ? 22 : 26
+    implicitHeight: compact ? 21 : 25
     implicitWidth: badgeRow.implicitWidth + (compact ? 14 : 18)
-    radius: Theme.radiusPill
+    radius: compact ? 5 : Theme.radiusPill
 
     color: Theme.toneBackground(tone)
     border.width: 1
-    border.color: Theme.withAlpha(Theme.toneColor(tone), 0.30)
+    border.color: Theme.withAlpha(Theme.toneColor(tone), 0.23)
 
     Row {
         id: badgeRow
@@ -34,7 +34,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             color: Theme.toneColor(root.tone)
-            font.family: Theme.fontUi
+            font.family: Theme.fontMono
             font.pixelSize: root.compact ? Theme.fontMicro : Theme.fontXs
             font.weight: Theme.weightMedium
             font.letterSpacing: 0.2

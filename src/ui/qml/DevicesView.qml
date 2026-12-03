@@ -21,7 +21,7 @@ Item {
     Flickable {
         id: flick
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: Theme.spaceXl
         contentWidth: width
         contentHeight: mainColumn.implicitHeight + 8
         clip: true
@@ -39,7 +39,7 @@ Item {
             PageHeader {
                 Layout.fillWidth: true
                 title: "Devices"
-                subtitle: "Hardware & drivers"
+                subtitle: "Capture sources, drivers and platform compatibility"
 
                 AppButton {
                     text: "Rescan devices"
@@ -64,7 +64,7 @@ Item {
             Item { Layout.fillWidth: true }
 
             Text {
-                text: "Proprietary USB / V4L2 (+ connected UVC)"
+                text: "USB  /  V4L2  /  UVC"
                 color: Theme.textFaint
                 font.family: Theme.fontMono
                 font.pixelSize: 9
@@ -78,15 +78,16 @@ Item {
             id: tileScroll
             visible: root.controller && root.controller.devices.length > 0
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(tilePicker.implicitHeight + 6, 188)
+            Layout.preferredHeight: tilePicker.implicitHeight + 6
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             DeviceTilePicker {
                 id: tilePicker
                 width: tileScroll.availableWidth
-                tileWidth: 218
-                tileHeight: 164
+                tileWidth: Math.floor((width - (columns - 1) * 12) / columns)
+                readonly property int columns: Math.max(1, Math.floor((width + 12) / 205))
+                tileHeight: 146
                 devices: root.controller ? root.controller.devices : []
                 currentIndex: root.controller ? root.controller.currentDeviceIndex : -1
                 enabled: !root.controller || (!root.controller.captureBusy && !root.controller.recording)
@@ -224,7 +225,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: "DEVICE"
+                            text: "COMPATIBILITY"
                             color: Theme.textFaint
                             font.family: Theme.fontMono
                             font.pixelSize: 9
@@ -319,7 +320,7 @@ Item {
                             width: 2
                             height: 28
                             radius: 1
-                            color: Theme.accent
+                            color: Theme.transport
                             visible: deviceRow.activeDevice
                         }
 

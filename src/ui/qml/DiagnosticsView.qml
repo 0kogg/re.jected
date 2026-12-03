@@ -18,12 +18,12 @@ Item {
             label: "VIDEO MODE",
             value: controller ? controller.frameRateText : "—",
             detail: controller ? controller.resolutionText : "—",
-            tone: "default"
+            tone: "transport"
         },
         {
-            label: "DROPPED",
+            label: "DROPPED FRAMES",
             value: controller ? String(controller.droppedFrames) : "0",
-            detail: "frames total",
+            detail: "Current session",
             tone: controller && controller.droppedFrames > 0 ? "warning" : "default"
         },
         {
@@ -36,7 +36,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: Theme.spaceXl
         spacing: 0
 
         PageHeader {
@@ -53,9 +53,9 @@ Item {
             }
 
             AppButton {
-                text: "Export Sanitized Report"
+                text: "Export sanitized report"
                 iconName: "export"
-                variant: "accent"
+                variant: "transport"
                 compact: true
                 onClicked: if (root.controller) root.controller.exportSanitizedReport()
             }
@@ -74,7 +74,7 @@ Item {
                     id: summaryTile
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 76
+                    Layout.preferredHeight: 88
                     radius: Theme.radiusMd
                     color: Theme.surface
                     border.width: 1
@@ -108,7 +108,7 @@ Item {
                                 text: summaryTile.modelData.value
                                 color: Theme.toneColor(summaryTile.modelData.tone)
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.fontMd
+                                font.pixelSize: Theme.fontLg
                                 font.weight: Theme.weightMedium
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true

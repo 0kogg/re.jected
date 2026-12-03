@@ -10,7 +10,7 @@ Item {
     Flickable {
         id: flick
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: Theme.spaceXl
         contentWidth: width
         contentHeight: contentColumn.implicitHeight + 16
         clip: true
@@ -27,67 +27,66 @@ Item {
             y: 4
             spacing: 18
 
-            // ── Hero ───────────────────────────────────────────────────────
+            Rectangle {
+                width: parent.width
+                height: 122
+                radius: Theme.radiusMd
+                color: "#100f0f"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 16
+                    Image {
+                        source: Theme.icon("rejected-icon")
+                        Layout.preferredWidth: 86
+                        Layout.preferredHeight: 86
+                        sourceSize: Qt.size(172, 172)
+                        mipmap: true
+                    }
+                    Image {
+                        source: Theme.icon("rejected-logo")
+                        Layout.preferredWidth: 174
+                        Layout.preferredHeight: 54
+                        sourceSize: Qt.size(348, 108)
+                        fillMode: Image.PreserveAspectFit
+                        mipmap: true
+                    }
+                    Item { Layout.fillWidth: true }
+                    Column {
+                        spacing: 2
+                        Text {
+                            text: "v1.0 — Not Our Product!!"
+                            color: "#e9e9eb"
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontMd
+                            font.weight: Theme.weightSemiBold
+                        }
+                        Text {
+                            text: root.controller ? root.controller.releaseChannel + "  /  v" + root.controller.version : ""
+                            color: "#a3a3ae"
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fontXs
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 8
+                    height: 2
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Theme.coral }
+                        GradientStop { position: 1; color: Theme.indigo }
+                    }
+                }
+            }
+
             Column {
                 width: parent.width
-                spacing: 12
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 88
-                    height: 88
-                    radius: 20
-                    color: "#191A1F"
-                    border.width: 1
-                    border.color: "#2A2D36"
-
-                    Image {
-                        anchors.centerIn: parent
-                        source: "qrc:/icons/rejected-icon.svg"
-                        sourceSize.width: 88
-                        sourceSize.height: 88
-                    }
-                }
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 190
-                    height: 48
-                    radius: Theme.radiusMd
-                    color: "#101114"
-                    border.width: 1
-                    border.color: Theme.border
-
-                    Image {
-                        anchors.centerIn: parent
-                        source: "qrc:/icons/rejected-logo.svg"
-                        sourceSize.width: 148
-                        sourceSize.height: 39
-                        fillMode: Image.PreserveAspectFit
-                    }
-                }
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    height: 24
-                    width: versionLabel.implicitWidth + 18
-                    radius: Theme.radiusPill
-                    color: Theme.accentSoft
-                    border.width: 1
-                    border.color: Theme.withAlpha(Theme.accent, 0.30)
-
-                    Text {
-                        id: versionLabel
-                        anchors.centerIn: parent
-                        text: "v1.0 — Not Our Product!!"
-                        color: Theme.accent
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.fontMicro
-                        font.weight: Theme.weightMedium
-                        font.letterSpacing: 0.4
-                    }
-                }
-
+                spacing: 10
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width, 760)

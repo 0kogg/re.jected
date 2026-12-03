@@ -21,6 +21,8 @@ set(REJECTED_UI_QML_FILES
     "${REJECTED_UI_QML_DIR}/NavButton.qml"
     "${REJECTED_UI_QML_DIR}/CaptureView.qml"
     "${REJECTED_UI_QML_DIR}/DeviceTilePicker.qml"
+    "${REJECTED_UI_QML_DIR}/DeviceSwitcher.qml"
+    "${REJECTED_UI_QML_DIR}/StreamTargetPopup.qml"
     "${REJECTED_UI_QML_DIR}/RecordingsView.qml"
     "${REJECTED_UI_QML_DIR}/DevicesView.qml"
     "${REJECTED_UI_QML_DIR}/DiagnosticsView.qml"
@@ -87,7 +89,13 @@ set(REJECTED_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../assets")
 set(REJECTED_UI_ICONS
     rejected-logo.svg
     rejected-icon.svg
+    rejected-icon-dark.svg
+    rejected-icon-light.svg
     capture.svg
+    record.svg
+    stop.svg
+    broadcast.svg
+    trash.svg
     recordings.svg
     devices.svg
     diagnostics.svg

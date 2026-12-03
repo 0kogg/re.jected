@@ -6,6 +6,11 @@ Item {
     property real value: 0.5
     signal moved(real value)
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Slider
+    Keys.onLeftPressed: moved(Math.max(0, value - 0.05))
+    Keys.onRightPressed: moved(Math.min(1, value + 0.05))
+
     implicitWidth: 110
     implicitHeight: 20
     opacity: enabled ? 1 : 0.45
@@ -19,10 +24,10 @@ Item {
         color: Theme.meterInactive
 
         Rectangle {
-            width: Math.max(4, track.width * Math.max(0, Math.min(1, root.value)))
+            width: Math.max(0, track.width * Math.max(0, Math.min(1, root.value)))
             height: parent.height
             radius: 2
-            color: Theme.accent
+            color: Theme.transport
             Behavior on width {
                 NumberAnimation { duration: Theme.durationFast }
             }
@@ -36,7 +41,7 @@ Item {
         radius: 7
         color: Theme.textPrimary
         border.width: 2
-        border.color: Theme.surface
+        border.color: root.activeFocus ? Theme.transport : Theme.surface
         anchors.verticalCenter: parent.verticalCenter
         x: Math.max(0, Math.min(parent.width - width,
                                parent.width * Math.max(0, Math.min(1, root.value)) - width / 2))

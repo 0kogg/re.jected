@@ -9,7 +9,7 @@ ComboBox {
 
     property string leadingIcon: ""
 
-    implicitHeight: 42
+    implicitHeight: Theme.controlHeight
     leftPadding: 14
     rightPadding: 36
     font.family: Theme.fontUi
@@ -19,7 +19,7 @@ ComboBox {
         radius: Theme.radiusSm
         color: control.hovered || control.popup.visible ? Theme.surfaceElevated : Theme.surface
         border.width: 1
-        border.color: control.activeFocus ? Theme.withAlpha(Theme.accent, 0.65) : Theme.border
+        border.color: control.activeFocus ? Theme.transport : Theme.border
         Behavior on color {
             ColorAnimation { duration: Theme.durationFast }
         }
@@ -146,7 +146,7 @@ ComboBox {
 
         background: Rectangle {
             radius: Theme.radiusSm
-            color: choice.highlighted ? Theme.accentSoft : "transparent"
+            color: choice.highlighted ? Theme.transportSoft : "transparent"
         }
     }
 }

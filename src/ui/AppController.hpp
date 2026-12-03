@@ -267,6 +267,7 @@ public:
     Q_INVOKABLE void playRecording(int index);
     Q_INVOKABLE void revealRecording(int index);
     Q_INVOKABLE void remuxRecording(int index);
+    Q_INVOKABLE void trashRecording(const QString &listedPath);
 
     // ── Diagnostics ────────────────────────────────────────────────────────
     Q_INVOKABLE void refreshDiagnostics();
@@ -364,6 +365,7 @@ signals:
     void messageRequested(const QString &message, const QString &tone);
     /** Raised for the recording subsystem; the UI itself never remuxes. */
     void remuxRequested(const QString &path);
+    void trashRecordingRequested(const QString &path);
 
 private:
     void loadSettings();

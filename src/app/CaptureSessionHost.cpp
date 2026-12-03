@@ -7,6 +7,7 @@
 #include <QAudioSink>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
 #include <QJsonDocument>
@@ -351,6 +352,22 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     });
     connect(&controller, &AppController::hardwareAccelChanged, this, &CaptureSessionHost::publishDiagnostics);
     connect(&controller, &AppController::remuxRequested, this, &CaptureSessionHost::remuxRecording);
+    connect(&controller, &AppController::trashRecordingRequested, this, [this](const QString &path) {
+        if (m_recordingThread || m_remuxThread) {
+            emit m_controller->messageRequested(QStringLiteral("Finish the recording or remux before moving files to Trash."),
+                                                QStringLiteral("warning"));
+            return;
+        }
+        const QFileInfo file(path);
+        if (!file.isFile() || !QFile::moveToTrash(path)) {
+            emit m_controller->messageRequested(QStringLiteral("Could not move %1 to Trash.").arg(file.fileName()),
+                                                QStringLiteral("error"));
+        } else {
+            emit m_controller->messageRequested(QStringLiteral("Moved %1 to Trash.").arg(file.fileName()),
+                                                QStringLiteral("success"));
+        }
+        m_controller->refreshRecordings();
+    });
     connect(&controller, &AppController::audioMutedChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::monitorVolumeChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::demoModeChanged, this, [this] {
@@ -974,6 +991,10 @@ void CaptureSessionHost::refreshDiagnostics(bool requested)
 
 void CaptureSessionHost::publishDiagnostics()
 {
+    // Asynchronous hardware capability probes can finish after entering demo.
+    if (!m_controller->coreAttached())
+        return;
+
     const auto &details = m_diagnostics;
     const auto *device = m_selectedIndex < 0 ? nullptr : &m_devices.at(m_selectedIndex);
     const bool running = !m_captureBusy && m_engine.isRunning();

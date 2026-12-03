@@ -9,7 +9,7 @@ Rectangle {
     property string iconName: ""
     property color borderColor: Theme.border
     property int contentSpacing: 14
-    property int padding: 20
+    property int padding: 16
 
     default property alias content: body.data
 
@@ -34,7 +34,7 @@ Rectangle {
         id: layout
         anchors.fill: parent
         anchors.margins: root.padding
-        spacing: 14
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
@@ -43,10 +43,10 @@ Rectangle {
 
             Rectangle {
                 visible: root.iconName.length > 0
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
                 radius: Theme.radiusSm
-                color: Theme.surfaceElevated
+                color: Theme.transportSoft
                 Layout.alignment: Qt.AlignTop
 
                 Image {
@@ -66,7 +66,7 @@ Rectangle {
                     text: root.title
                     color: Theme.textPrimary
                     font.family: Theme.fontUi
-                    font.pixelSize: Theme.fontMd
+                    font.pixelSize: Theme.fontLg
                     font.weight: Theme.weightSemiBold
                 }
 

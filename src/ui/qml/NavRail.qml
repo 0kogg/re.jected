@@ -29,12 +29,12 @@ Rectangle {
 
     Column {
         anchors.top: parent.top
-        anchors.topMargin: 10
+        anchors.topMargin: 14
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 2
+        spacing: 4
 
         Repeater {
-            model: root.items
+            model: root.items.slice(0, 4)
 
             NavButton {
                 required property int index
@@ -43,6 +43,24 @@ Rectangle {
                 label: modelData.label
                 active: root.currentIndex === index
                 onClicked: root.navigate(index)
+            }
+        }
+    }
+
+    Column {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 14
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 4
+        Repeater {
+            model: root.items.slice(4)
+            NavButton {
+                required property int index
+                required property var modelData
+                iconName: modelData.icon
+                label: modelData.label
+                active: root.currentIndex === index + 4
+                onClicked: root.navigate(index + 4)
             }
         }
     }

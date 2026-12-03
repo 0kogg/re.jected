@@ -23,7 +23,7 @@ Item {
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: Theme.spaceXl
         contentWidth: width
         contentHeight: contentColumn.implicitHeight
         clip: true
@@ -41,7 +41,7 @@ Item {
             PageHeader {
                 Layout.fillWidth: true
                 title: "Settings"
-                subtitle: "Hardware, capture, recording & go live"
+                subtitle: "Workspace, capture and output preferences"
 
                 AppButton {
                     text: "Restore defaults"
@@ -52,9 +52,11 @@ Item {
                 }
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 16
+                columns: root.width >= 1120 ? 2 : 1
+                columnSpacing: 16
+                rowSpacing: 16
                 Layout.alignment: Qt.AlignTop
 
                 ColumnLayout {
@@ -65,7 +67,7 @@ Item {
                     SectionCard {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        title: "Appearance"
+                        title: "Workspace"
                         subtitle: ""
                         iconName: "settings"
 
@@ -78,6 +80,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Theme"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -152,6 +155,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Animations"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -184,6 +188,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "UI demo mode"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -192,6 +197,7 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Preview live synthetic video, meters, and recordings without capture hardware."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
@@ -224,6 +230,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Release channel"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -232,6 +239,7 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Set at build time via REJECTED_CHANNEL."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
@@ -262,6 +270,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "CV710 backend"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -270,12 +279,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Auto uses kernel V4L2 when bound, otherwise direct USB."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -308,6 +317,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Preview scale"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -316,12 +326,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Downscales preview uploads only. Recording stays native."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -391,7 +401,7 @@ Item {
                     SectionCard {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        title: "Recording"
+                        title: "Recording output"
                         subtitle: ""
                         iconName: "recordings"
 
@@ -404,6 +414,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Container"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -412,12 +423,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "MKV survives a crash; MP4 is edit-friendly."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -449,6 +460,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Encoder"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -457,12 +469,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Hardware first, with a verified software fallback."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -495,6 +507,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Hardware accel"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -503,12 +516,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Active GPU RHI and detected FFmpeg hardware encoders."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -562,6 +575,7 @@ Item {
                                 Layout.fillWidth: true
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Bitrate"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -572,6 +586,7 @@ Item {
                                 Item { Layout.fillWidth: true }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: root.controller
                                           ? (root.controller.bitrateKbps / 1000).toFixed(0) + " Mbps"
                                           : "40 Mbps"
@@ -597,6 +612,7 @@ Item {
                                 Layout.fillWidth: true
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "2 Mbps"
                                     color: Theme.textFaint
                                     font.family: Theme.fontMono
@@ -606,6 +622,7 @@ Item {
                                 Item { Layout.fillWidth: true }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "80 Mbps"
                                     color: Theme.textFaint
                                     font.family: Theme.fontMono
@@ -681,6 +698,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Crash-resistant Matroska"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -689,12 +707,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Flush clusters continuously so a power loss leaves a playable file."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -716,6 +734,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Auto-remux to MP4"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi
@@ -724,12 +743,12 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "After a clean stop, copy the Matroska stream into MP4."
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fontXs
                                     wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
                                 }
                             }
 
@@ -746,7 +765,7 @@ Item {
                     SectionCard {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        title: "Live stream (RTMP / SRT)"
+                        title: "Stream destination"
                         subtitle: ""
                         iconName: "capture"
 
@@ -869,6 +888,7 @@ Item {
                                 Layout.fillWidth: true
 
                                 Text {
+                                    Layout.fillWidth: true
                                     text: "Stream bitrate"
                                     color: Theme.textPrimary
                                     font.family: Theme.fontUi

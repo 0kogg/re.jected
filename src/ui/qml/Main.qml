@@ -11,18 +11,8 @@ ApplicationWindow {
     height: 860
     minimumWidth: 1024
     minimumHeight: 700
-    title: "RE:jected"
+    title: "RE:jected · Capture studio"
     color: Theme.background
-
-    Rectangle {
-        anchors.fill: parent
-        visible: Theme.darkMode
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.withAlpha(Theme.accent, 0.045) }
-            GradientStop { position: 0.25; color: Theme.withAlpha(Theme.background, 0.0) }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
 
     property int currentPage: 0
     readonly property alias appController: app
@@ -87,99 +77,20 @@ ApplicationWindow {
                 }
             }
 
-            Item {
-                id: pageHost
+            StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
+                currentIndex: app.fullscreen ? 0 : window.currentPage
 
-                CaptureView {
-                    anchors.fill: parent
-                    controller: app
-                    fullscreen: app.fullscreen
-                    opacity: window.currentPage === 0 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 0 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                }
-
+                CaptureView { controller: app; fullscreen: app.fullscreen }
                 RecordingsView {
-                    anchors.fill: parent
                     controller: app
-                    opacity: window.currentPage === 1 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 1 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    onNavigateRequested: (index) => {
-                        window.currentPage = index
-                    }
+                    onNavigateRequested: (index) => window.currentPage = index
                 }
-
-                DevicesView {
-                    anchors.fill: parent
-                    controller: app
-                    opacity: window.currentPage === 2 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 2 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                }
-
-                DiagnosticsView {
-                    anchors.fill: parent
-                    controller: app
-                    opacity: window.currentPage === 3 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 3 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                }
-
-                SettingsView {
-                    anchors.fill: parent
-                    controller: app
-                    opacity: window.currentPage === 4 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 4 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                }
-
-                AboutView {
-                    anchors.fill: parent
-                    controller: app
-                    opacity: window.currentPage === 5 ? 1 : 0
-                    visible: opacity > 0
-                    y: window.currentPage === 5 ? 0 : 8
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on y {
-                        NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
-                    }
-                }
+                DevicesView { controller: app }
+                DiagnosticsView { controller: app }
+                SettingsView { controller: app }
+                AboutView { controller: app }
             }
         }
     }
@@ -198,18 +109,26 @@ ApplicationWindow {
         }
 
         z: 200
-        anchors.bottom: parent.bottom
+        anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottomMargin: 22
+        anchors.topMargin: Theme.topBarHeight + 10
         width: Math.min(toastRow.implicitWidth + 36, 560)
-        height: 40
+        height: 38
         radius: Theme.radiusPill
-        color: Theme.darkMode ? "#1D202A" : "#FFFFFF"
+        color: Theme.surfaceElevated
         border.width: 1
         border.color: Theme.withAlpha(Theme.toneColor(tone), 0.45)
         opacity: 0
         visible: opacity > 0
-        y: opacity > 0 ? parent.height - height - 22 : parent.height - height - 10
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                toastTimer.stop()
+                toast.opacity = 0
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }

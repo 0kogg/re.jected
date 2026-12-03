@@ -8,7 +8,7 @@ Item {
 
     property real levelLeft: -12
     property real levelRight: -12
-    property int segments: 28
+    property int segments: 24
     property real minDb: -60
     property bool muted: false
 
@@ -33,23 +33,21 @@ Item {
         id: meterColumn
         anchors.left: parent.left
         anchors.right: parent.right
-        spacing: 8
+        spacing: 4
 
         Repeater {
-            model: [
-                { label: "L", level: root.levelLeft },
-                { label: "R", level: root.levelRight }
-            ]
+            model: ["L", "R"]
 
             delegate: RowLayout {
                 id: meterRow
-                required property var modelData
+                required property string modelData
+                required property int index
                 width: meterColumn.width
                 spacing: 10
-                property real levelValue: modelData.level
+                readonly property real levelValue: index === 0 ? root.levelLeft : root.levelRight
 
                 Text {
-                    text: meterRow.modelData.label
+                    text: meterRow.modelData
                     color: root.muted ? Theme.textFaint : Theme.textMuted
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fontMicro
@@ -60,7 +58,7 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    spacing: 2
 
                     Repeater {
                         model: root.segments
@@ -68,13 +66,15 @@ Item {
                         delegate: Rectangle {
                             required property int index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 9
-                            radius: 2
+                            Layout.preferredHeight: 7
+                            radius: 1
                             color: {
                                 if (index >= root.litSegments(meterRow.levelValue))
                                     return Theme.meterInactive
-                                return index >= Math.floor(root.segments * 0.75)
-                                       ? Theme.warning : Theme.success
+                                if (index >= root.segments - 2)
+                                    return Theme.accent
+                                return index >= Math.floor(root.segments * 0.78)
+                                    ? Theme.warning : Theme.success
                             }
                             opacity: root.muted ? 0.35 : 1
                             Behavior on color {

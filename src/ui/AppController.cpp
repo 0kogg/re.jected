@@ -902,6 +902,26 @@ void AppController::remuxRecording(int index)
         QStringLiteral("info"));
 }
 
+void AppController::trashRecording(const QString &listedPath)
+{
+    // Resolve the confirmed path again in case the library refreshed while
+    // the dialog was open. A row index can now identify a different clip.
+    for (qsizetype i = 0; i < m_recordings.size(); ++i) {
+        const auto entry = m_recordings.at(i).toMap();
+        if (entry.value(QStringLiteral("path")).toString() != listedPath)
+            continue;
+        if (entry.value(QStringLiteral("demo")).toBool()) {
+            m_recordings.removeAt(i);
+            emit recordingsChanged();
+        } else {
+            emit trashRecordingRequested(listedPath);
+        }
+        return;
+    }
+    emit messageRequested(QStringLiteral("This recording is no longer in the library."),
+                          QStringLiteral("warning"));
+}
+
 // ── Diagnostics ─────────────────────────────────────────────────────────────
 
 void AppController::refreshDiagnostics()
@@ -1340,38 +1360,62 @@ void AppController::tickDemoFeed()
     constexpr int h = 540;
     static const QImage backdrop = [] {
         QImage img(w, h, QImage::Format_RGBA8888);
-        img.fill(QColor(11, 13, 18));
+        img.fill(QColor(21, 21, 27));
         QPainter p(&img);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        QLinearGradient bg(0, 0, w, h);
-        bg.setColorAt(0.0, QColor(14, 18, 28));
-        bg.setColorAt(0.55, QColor(10, 12, 18));
-        bg.setColorAt(1.0, QColor(18, 13, 24));
-        p.fillRect(img.rect(), bg);
-
-        p.setPen(QPen(QColor(255, 255, 255, 14), 1));
-        for (int x = 60; x < w; x += 60)
+        // A reference grid, registration circle, colour bars, grayscale ramp
+        // and line pairs make scaling or cropping visible in the demo output.
+        p.setPen(QPen(QColor(55, 55, 65), 1));
+        for (int x = 0; x < w; x += 30)
             p.drawLine(x, 0, x, h);
-        for (int y = 60; y < h; y += 60)
+        for (int y = 0; y < h; y += 30)
             p.drawLine(0, y, w, y);
+        p.setPen(QPen(QColor(125, 124, 140), 1));
+        p.drawRect(QRect(30, 30, w - 60, h - 60));
+        for (const int x : {90, w - 90}) {
+            for (const int y : {90, h - 90}) {
+                p.drawLine(x - 12, y, x + 12, y);
+                p.drawLine(x, y - 12, x, y + 12);
+                p.drawEllipse(QPoint(x, y), 7, 7);
+            }
+        }
 
+        const QRect chart(180, 90, 600, 360);
+        p.fillRect(chart, QColor(35, 35, 43));
         constexpr std::array<QRgb, 7> bars{
-            0xFFD8DADF, 0xFFE5B842, 0xFF39C5BB, 0xFF3EBF6E,
-            0xFFC65BBF, 0xFFD94C5A, 0xFF3B82F6,
+            0xffe9e9eb, 0xffe4ca78, 0xff75c6cc, 0xff83b995,
+            0xffb18ec8, 0xffdc7b80, 0xff737eca
         };
-        const int barW = 72;
-        const int barX0 = (w - static_cast<int>(bars.size()) * barW) / 2;
-        for (int i = 0; i < static_cast<int>(bars.size()); ++i)
-            p.fillRect(barX0 + i * barW, 118, barW, 180, QColor::fromRgb(bars[i]));
+        for (int i = 0; i < static_cast<int>(bars.size()); ++i) {
+            const int left = i * chart.width() / 7;
+            const int right = (i + 1) * chart.width() / 7;
+            p.fillRect(chart.left() + left, 122, right - left, 112, QColor::fromRgb(bars[i]));
+        }
 
-        p.setPen(QColor(240, 244, 248));
-        p.setFont(QFont(QStringLiteral("Inter"), 24, QFont::Bold));
-        p.drawText(QRect(0, 326, w, 36), Qt::AlignCenter, QStringLiteral("RE:JECTED DEMO FEED"));
-        p.setPen(QColor(156, 168, 184));
-        p.setFont(QFont(QStringLiteral("JetBrains Mono"), 12));
-        p.drawText(QRect(0, 366, w, 24), Qt::AlignCenter,
-                   QStringLiteral("1920 x 1080 @ 60 FPS  |  YUY2  |  UI DESIGN PREVIEW"));
+        for (int i = 0; i < 12; ++i) {
+            const int gray = 18 + i * 20;
+            p.fillRect(180 + i * 50, 312, 50, 38, QColor(gray, gray, gray));
+        }
+        p.fillRect(180, 350, 600, 64, QColor(215, 215, 218));
+        for (int band = 0; band < 5; ++band) {
+            const int thickness = 1 << band;
+            for (int x = 0; x < 120; x += 2 * thickness)
+                p.fillRect(180 + band * 120 + x, 350, std::min(thickness, 120 - x), 64,
+                           QColor(30, 30, 36));
+        }
+
+        p.setPen(QPen(QColor(233, 233, 235, 155), 1.5));
+        p.drawEllipse(QPoint(w / 2, h / 2), 200, 200);
+        p.fillRect(180, 234, 600, 78, QColor(16, 15, 15));
+        p.setPen(QColor(233, 233, 235));
+        p.setFont(QFont(QStringLiteral("Inter"), 26, QFont::Bold));
+        p.drawText(QRect(180, 234, 600, 78), Qt::AlignCenter, QStringLiteral("RE:jected"));
+        p.setFont(QFont(QStringLiteral("JetBrains Mono"), 10));
+        p.setPen(QColor(200, 199, 210));
+        p.drawText(QRect(192, 90, 576, 32), Qt::AlignVCenter, QStringLiteral("DEMO INPUT"));
+        p.drawText(QRect(192, 90, 576, 32), Qt::AlignRight | Qt::AlignVCenter,
+                   QStringLiteral("16:9"));
         return img;
     }();
 
@@ -1379,16 +1423,10 @@ void AppController::tickDemoFeed()
     {
         QPainter p(&canvas);
         p.setRenderHint(QPainter::Antialiasing, true);
-        const int sweepX = (m_demoTick * 12) % w;
-        QLinearGradient sweep(sweepX - 80, 0, sweepX + 20, 0);
-        sweep.setColorAt(0.0, QColor(56, 189, 248, 0));
-        sweep.setColorAt(1.0, QColor(56, 189, 248, 95));
-        p.fillRect(sweepX - 80, 118, 100, 180, sweep);
-
-        // Live timecode ticks bar
-        p.fillRect(140, 412, w - 280, 4, QColor(255, 255, 255, 28));
-        const int dotX = 140 + ((m_demoTick * 7) % (w - 280));
-        p.fillRect(dotX - 18, 410, 36, 8, QColor(56, 189, 248, 220));
+        // A moving cursor makes frame delivery visible even on a silent input.
+        p.fillRect(192, 429, 576, 3, QColor(82, 81, 94));
+        const int cursor = 192 + (m_demoTick * 6) % 560;
+        p.fillRect(cursor, 425, 16, 11, QColor(255, 69, 69));
     }
 
     QVideoFrame frame(QVideoFrameFormat(QSize(w, h), QVideoFrameFormat::Format_RGBA8888));

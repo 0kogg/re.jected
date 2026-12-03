@@ -10,17 +10,63 @@ Item {
     property var controller: null
     signal navigateRequested(int index)
 
+    Dialog {
+        id: removal
+        property string listedPath
+        property string fileName
+        property bool demo
+        anchors.centerIn: parent
+        width: Math.min(400, root.width - 48)
+        padding: 20
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+
+        background: Rectangle {
+            color: Theme.surface
+            radius: Theme.radiusMd
+            border.color: Theme.border
+        }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Text {
+                text: removal.demo ? "Remove demo clip?" : "Move recording to Trash?"
+                color: Theme.textPrimary
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fontLg
+                font.weight: Theme.weightSemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: removal.fileName
+                wrapMode: Text.WrapAnywhere
+                color: Theme.textSecondary
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.fontSm
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                AppButton { text: "Cancel"; onClicked: removal.reject() }
+                AppButton {
+                    text: removal.demo ? "Remove" : "Move to Trash"
+                    variant: "danger"
+                    onClicked: removal.accept()
+                }
+            }
+        }
+        onAccepted: root.controller.trashRecording(listedPath)
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: Theme.spaceXl
         spacing: 0
 
         PageHeader {
             Layout.fillWidth: true
             title: "Recordings"
             subtitle: root.controller
-                      ? root.controller.recordingCount + " local file(s) · "
-                        + root.controller.outputFolder
+                      ? root.controller.recordingCount + (root.controller.recordingCount === 1 ? " clip" : " clips")
                       : "Local recordings"
 
             AppButton {
@@ -63,7 +109,7 @@ Item {
                 }
 
                 Text {
-                    text: "RECORDINGS DIRECTORY"
+                    text: "OUTPUT FOLDER"
                     color: Theme.textFaint
                     font.family: Theme.fontMono
                     font.pixelSize: 9
@@ -80,7 +126,7 @@ Item {
                 }
 
                 AppButton {
-                    text: "Change…"
+                    text: "Change folder…"
                     variant: "ghost"
                     compact: true
                     onClicked: root.navigateRequested(4)
@@ -113,11 +159,11 @@ Item {
                         anchors.rightMargin: 12
                         spacing: 10
 
-                        Item { Layout.preferredWidth: 46 }
+                        Item { Layout.preferredWidth: 42 }
 
                         Text {
                             Layout.fillWidth: true
-                            text: "FILE"
+                            text: "CLIP"
                             color: Theme.textFaint
                             font.family: Theme.fontMono
                             font.pixelSize: 9
@@ -144,7 +190,7 @@ Item {
                             font.letterSpacing: 1.1
                         }
 
-                        Item { Layout.preferredWidth: 108 }
+                        Item { Layout.preferredWidth: 132 }
                     }
 
                     Rectangle {
@@ -173,7 +219,7 @@ Item {
                         required property int index
                         required property var modelData
                         width: recordingList.width
-                        height: 58
+                        height: 64
                         color: rowMouse.containsMouse ? Theme.surfaceElevated : "transparent"
 
                         readonly property var recording: modelData
@@ -196,10 +242,10 @@ Item {
                             spacing: 10
 
                             Rectangle {
-                                Layout.preferredWidth: 34
+                                Layout.preferredWidth: 42
                                 Layout.preferredHeight: 24
                                 radius: 4
-                                color: Theme.surfaceElevated
+                                color: Theme.transportSoft
                                 border.width: 1
                                 border.color: Theme.border
 
@@ -231,7 +277,7 @@ Item {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: row.recording.modifiedText + " · " + row.recording.container
+                                    text: row.recording.modifiedText
                                     color: Theme.textFaint
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.fontMicro
@@ -258,7 +304,7 @@ Item {
                             }
 
                             RowLayout {
-                                Layout.preferredWidth: 108
+                                Layout.preferredWidth: 132
                                 spacing: 2
 
                                 IconButton {
@@ -272,7 +318,7 @@ Item {
                                     iconName: "remux"
                                     tooltip: "Remux MKV → MP4"
                                     size: 30
-                                    visible: row.recording.remuxAvailable
+                                    enabled: row.recording.remuxAvailable
                                     onClicked: if (root.controller) root.controller.remuxRecording(row.index)
                                 }
 
@@ -281,6 +327,19 @@ Item {
                                     tooltip: "Show in folder"
                                     size: 30
                                     onClicked: if (root.controller) root.controller.revealRecording(row.index)
+                                }
+
+                                IconButton {
+                                    iconName: "trash"
+                                    tooltip: row.recording.demo ? "Remove demo clip" : "Move to Trash"
+                                    size: 30
+                                    enabled: !root.controller.recording
+                                    onClicked: {
+                                        removal.listedPath = row.recording.path
+                                        removal.fileName = row.recording.name
+                                        removal.demo = !!row.recording.demo
+                                        removal.open()
+                                    }
                                 }
                             }
                         }

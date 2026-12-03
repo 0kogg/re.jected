@@ -6,7 +6,12 @@ Item {
     property bool checked: false
     signal toggled(bool checked)
 
-    implicitWidth: 44
+    activeFocusOnTab: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.checked: checked
+    Keys.onSpacePressed: toggled(!checked)
+
+    implicitWidth: 40
     implicitHeight: 24
     opacity: enabled ? 1 : 0.45
 
@@ -14,9 +19,9 @@ Item {
         id: track
         anchors.fill: parent
         radius: height / 2
-        color: root.checked ? Theme.accent : Theme.meterInactive
-        border.width: 1
-        border.color: root.checked ? Theme.withAlpha(Theme.accent, 0.65) : Theme.border
+        color: root.checked ? Theme.indigo : Theme.meterInactive
+        border.width: root.activeFocus ? 2 : 1
+        border.color: root.activeFocus ? Theme.transport : Theme.border
         Behavior on color {
             ColorAnimation { duration: Theme.durationFast }
         }
