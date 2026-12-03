@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -37,6 +39,7 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 18
                     spacing: 16
+
                     Image {
                         source: Theme.icon("rejected-icon")
                         Layout.preferredWidth: 86
@@ -44,6 +47,7 @@ Item {
                         sourceSize: Qt.size(172, 172)
                         mipmap: true
                     }
+
                     Image {
                         source: Theme.icon("rejected-logo")
                         Layout.preferredWidth: 174
@@ -52,9 +56,12 @@ Item {
                         fillMode: Image.PreserveAspectFit
                         mipmap: true
                     }
+
                     Item { Layout.fillWidth: true }
+
                     Column {
                         spacing: 2
+
                         Text {
                             text: "v1.0 — Not Our Product!!"
                             color: "#e9e9eb"
@@ -62,6 +69,7 @@ Item {
                             font.pixelSize: Theme.fontMd
                             font.weight: Theme.weightSemiBold
                         }
+
                         Text {
                             text: root.controller ? root.controller.releaseChannel + "  /  v" + root.controller.version : ""
                             color: "#a3a3ae"
@@ -70,6 +78,7 @@ Item {
                         }
                     }
                 }
+
                 Rectangle {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
@@ -87,6 +96,7 @@ Item {
             Column {
                 width: parent.width
                 spacing: 10
+
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width, 760)
@@ -143,10 +153,10 @@ Item {
 
                     Text {
                         text: "DEDICATION"
-                        color: Theme.textFaint
+                        color: Theme.textMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        font.letterSpacing: 1.4
+                        font.pixelSize: Theme.fontMicro
+                        font.letterSpacing: 1.3
                     }
 
                     Text {
@@ -161,7 +171,7 @@ Item {
                 }
             }
 
-            // ── Manifesto ──────────────────────────────────────────────────
+            // ── Manifesto (equal-height inner cards) ───────────────────────
             SectionCard {
                 width: parent.width
                 title: "Fuck AT88SC"
@@ -169,8 +179,19 @@ Item {
                 iconName: "shield"
 
                 RowLayout {
+                    id: manifestoRow
                     Layout.fillWidth: true
                     spacing: 10
+
+                    readonly property real uniformCardHeight: {
+                        let maxH = 104
+                        for (let i = 0; i < manifestoRow.children.length; ++i) {
+                            const child = manifestoRow.children[i]
+                            if (child && child.implicitHeight !== undefined)
+                                maxH = Math.max(maxH, child.implicitHeight)
+                        }
+                        return maxH
+                    }
 
                     Repeater {
                         model: [
@@ -195,6 +216,8 @@ Item {
                             id: principle
                             required property var modelData
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: manifestoRow.uniformCardHeight
                             implicitHeight: privacyColumn.implicitHeight + 28
                             radius: Theme.radiusSm
                             color: Theme.surfaceSunken
@@ -205,9 +228,8 @@ Item {
                                 id: privacyColumn
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
+                                anchors.top: parent.top
+                                anchors.margins: 14
                                 spacing: 6
 
                                 Image {
@@ -290,16 +312,16 @@ Item {
                                     Layout.preferredHeight: 18
                                     radius: 4
                                     color: credit.modelData.license === "MIT"
-                                           ? Theme.accentSoft : Theme.surfaceSunken
+                                           ? Theme.infoSoft : Theme.surfaceSunken
 
                                     Text {
                                         id: licenseText
                                         anchors.centerIn: parent
                                         text: credit.modelData.license
                                         color: credit.modelData.license === "MIT"
-                                               ? Theme.accent : Theme.textFaint
+                                               ? Theme.info : Theme.textMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 9
+                                        font.pixelSize: Theme.fontMicro
                                         font.letterSpacing: 0.2
                                     }
                                 }
@@ -331,6 +353,7 @@ Item {
                     AppButton {
                         text: "Copy version info"
                         iconName: "export"
+                        variant: "secondary"
                         compact: true
                         onClicked: {
                             if (root.controller) {
@@ -358,7 +381,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     horizontalAlignment: Text.AlignHCenter
                     text: "RE:jected is an independent community project. Not affiliated with or endorsed by AVerMedia Technologies or Elgato. All trademarks belong to their respective owners. Built for hardware the manufacturers left behind."
-                    color: Theme.textFaint
+                    color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontMicro
                     wrapMode: Text.WordWrap

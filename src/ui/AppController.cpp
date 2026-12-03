@@ -1191,7 +1191,7 @@ void AppController::buildDiagnostics()
     QVariantList usbRows = {
         diagnosticRow(QStringLiteral("Device"), deviceName),
         diagnosticRow(QStringLiteral("USB VID:PID"), vidpid,
-                      m_deviceReady ? QStringLiteral("accent") : QStringLiteral("muted")),
+                      m_deviceReady ? QStringLiteral("default") : QStringLiteral("muted")),
         diagnosticRow(QStringLiteral("USB speed"), m_usbStatusText,
                       m_deviceReady ? QStringLiteral("success") : QStringLiteral("muted")),
         diagnosticRow(QStringLiteral("Hardware revision"),

@@ -25,7 +25,8 @@ Item {
         background: Rectangle {
             color: Theme.surface
             radius: Theme.radiusMd
-            border.color: Theme.border
+            border.width: 1
+            border.color: Theme.borderStrong
         }
         contentItem: ColumnLayout {
             spacing: 14
@@ -72,7 +73,7 @@ Item {
             AppButton {
                 text: "Refresh"
                 iconName: "refresh"
-                variant: "ghost"
+                variant: "subtle"
                 compact: true
                 onClicked: if (root.controller) root.controller.refreshRecordings()
             }
@@ -110,10 +111,10 @@ Item {
 
                 Text {
                     text: "OUTPUT FOLDER"
-                    color: Theme.textFaint
+                    color: Theme.textMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
-                    font.letterSpacing: 1.1
+                    font.pixelSize: Theme.fontMicro
+                    font.letterSpacing: 1.0
                 }
 
                 Text {
@@ -157,40 +158,40 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 16
                         anchors.rightMargin: 12
-                        spacing: 10
+                        spacing: 12
 
-                        Item { Layout.preferredWidth: 42 }
+                        Item { Layout.preferredWidth: 34 }
 
                         Text {
                             Layout.fillWidth: true
                             text: "CLIP"
-                            color: Theme.textFaint
+                            color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.letterSpacing: 1.1
+                            font.pixelSize: Theme.fontMicro
+                            font.letterSpacing: 1.0
                         }
 
                         Text {
                             Layout.preferredWidth: 80
                             horizontalAlignment: Text.AlignRight
                             text: "DURATION"
-                            color: Theme.textFaint
+                            color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.letterSpacing: 1.1
+                            font.pixelSize: Theme.fontMicro
+                            font.letterSpacing: 1.0
                         }
 
                         Text {
                             Layout.preferredWidth: 88
                             horizontalAlignment: Text.AlignRight
                             text: "SIZE"
-                            color: Theme.textFaint
+                            color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.letterSpacing: 1.1
+                            font.pixelSize: Theme.fontMicro
+                            font.letterSpacing: 1.0
                         }
 
-                        Item { Layout.preferredWidth: 132 }
+                        Item { Layout.preferredWidth: 102 }
                     }
 
                     Rectangle {
@@ -219,8 +220,8 @@ Item {
                         required property int index
                         required property var modelData
                         width: recordingList.width
-                        height: 64
-                        color: rowMouse.containsMouse ? Theme.surfaceElevated : "transparent"
+                        height: 62
+                        color: rowMouse.containsMouse ? Theme.hoverOverlay : "transparent"
 
                         readonly property var recording: modelData
 
@@ -239,26 +240,15 @@ Item {
                             anchors.fill: parent
                             anchors.leftMargin: 16
                             anchors.rightMargin: 12
-                            spacing: 10
+                            spacing: 12
 
-                            Rectangle {
-                                Layout.preferredWidth: 42
-                                Layout.preferredHeight: 24
-                                radius: 4
-                                color: Theme.transportSoft
-                                border.width: 1
-                                border.color: Theme.border
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: row.recording.container
-                                    color: row.recording.container === "MKV"
-                                           ? Theme.textSecondary : Theme.textMuted
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.weight: Theme.weightMedium
-                                    font.letterSpacing: 0.4
-                                }
+                            // Play button on the far left with distinct outline & subtle contrast surface
+                            IconButton {
+                                iconName: "play"
+                                variant: "secondary"
+                                tooltip: "Play"
+                                size: 34
+                                onClicked: if (root.controller) root.controller.playRecording(row.index)
                             }
 
                             ColumnLayout {
@@ -278,7 +268,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true
                                     text: row.recording.modifiedText
-                                    color: Theme.textFaint
+                                    color: Theme.textMuted
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.fontMicro
                                     elide: Text.ElideRight
@@ -304,15 +294,8 @@ Item {
                             }
 
                             RowLayout {
-                                Layout.preferredWidth: 132
-                                spacing: 2
-
-                                IconButton {
-                                    iconName: "play"
-                                    tooltip: "Play"
-                                    size: 30
-                                    onClicked: if (root.controller) root.controller.playRecording(row.index)
-                                }
+                                Layout.preferredWidth: 102
+                                spacing: 4
 
                                 IconButton {
                                     iconName: "remux"
@@ -333,11 +316,10 @@ Item {
                                     iconName: "trash"
                                     tooltip: row.recording.demo ? "Remove demo clip" : "Move to Trash"
                                     size: 30
-                                    enabled: !root.controller.recording
                                     onClicked: {
                                         removal.listedPath = row.recording.path
                                         removal.fileName = row.recording.name
-                                        removal.demo = !!row.recording.demo
+                                        removal.demo = Boolean(row.recording.demo)
                                         removal.open()
                                     }
                                 }
@@ -353,60 +335,43 @@ Item {
                     }
                 }
 
-            }
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !root.controller || root.controller.recordingCount === 0
 
-            Column {
-                visible: recordingList.count === 0
-                anchors.centerIn: parent
-                width: Math.min(parent.width - 48, 460)
-                spacing: 10
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 62
-                    height: 62
-                    radius: 31
-                    color: Theme.surfaceElevated
-
-                    Image {
+                    Column {
                         anchors.centerIn: parent
-                        source: Theme.icon("recordings")
-                        sourceSize.width: 26
-                        sourceSize.height: 26
-                        opacity: 0.7
+                        spacing: 8
+                        width: Math.min(parent.width - 48, 360)
+
+                        Image {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            source: Theme.icon("recordings")
+                            sourceSize.width: 34
+                            sourceSize.height: 34
+                            opacity: 0.45
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "No recordings yet"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontMd
+                            font.weight: Theme.weightMedium
+                        }
+
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Start recording from Capture studio to populate your library."
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fontSm
+                            wrapMode: Text.WordWrap
+                        }
                     }
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "No recordings yet"
-                    color: Theme.textPrimary
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fontLg
-                    font.weight: Theme.weightSemiBold
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width, 420)
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "Start a recording from the Capture workspace. Files are written to the directory above as crash-resistant Matroska by default."
-                    color: Theme.textMuted
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fontSm
-                    wrapMode: Text.WordWrap
-                    lineHeight: 1.35
-                }
-
-                Item { width: 1; height: 4 }
-
-                AppButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Go to Capture"
-                    iconName: "capture"
-                    variant: "accent"
-                    compact: true
-                    onClicked: root.navigateRequested(0)
                 }
             }
         }

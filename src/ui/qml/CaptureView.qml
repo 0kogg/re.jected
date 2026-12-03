@@ -44,10 +44,10 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 180
-            Layout.preferredHeight: 480
+            Layout.minimumHeight: 200
             color: Theme.surface
-            radius: Theme.radiusMd
+            radius: root.fullscreen ? 0 : Theme.radiusMd
+            border.width: root.fullscreen ? 0 : 1
             border.color: Theme.border
 
             ColumnLayout {
@@ -57,27 +57,33 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 43
+                    Layout.preferredHeight: 42
                     Layout.leftMargin: 14
                     Layout.rightMargin: 8
                     visible: !root.fullscreen
                     spacing: 10
+
                     ModuleTitle { text: "Program monitor" }
+
                     StatusBadge {
                         compact: true
                         dot: true
-                        tone: root.controller.demoMode ? "transport" : (root.signalAvailable ? "success" : "muted")
+                        tone: root.controller.demoMode ? "info" : (root.signalAvailable ? "success" : "muted")
                         label: root.controller.demoMode ? "Demo input" : (root.signalAvailable ? "Signal" : "Standby")
                     }
+
                     Item { Layout.fillWidth: true }
+
                     Readout { text: "Preview scale" }
+
                     AppComboBox {
-                        Layout.preferredWidth: 99
-                        Layout.preferredHeight: 29
+                        Layout.preferredWidth: 104
+                        Layout.preferredHeight: 30
                         model: ["Fit", "720p", "540p", "360p", "Native"]
-                        currentIndex: model.indexOf(root.controller.previewScale)
+                        currentIndex: Math.max(0, model.indexOf(root.controller.previewScale))
                         onActivated: (index) => root.controller.setPreviewScale(textAt(index))
                     }
+
                     IconButton {
                         size: 32
                         iconName: "fullscreen"
@@ -111,17 +117,22 @@ Item {
                     Column {
                         anchors.centerIn: parent
                         visible: !output.visible
-                        spacing: 10
+                        spacing: 12
+
                         Image {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            source: Theme.icon("capture")
-                            sourceSize: Qt.size(36, 36)
+                            source: Theme.icon("rejected-logo")
+                            sourceSize: Qt.size(144, 44)
+                            fillMode: Image.PreserveAspectFit
+                            opacity: 0.9
                         }
+
                         ModuleTitle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             color: "#e9e9eb"
                             text: root.signalAvailable ? "Waiting for video" : "No input signal"
                         }
+
                         Readout {
                             anchors.horizontalCenter: parent.horizontalCenter
                             color: "#a3a3ae"
@@ -144,10 +155,11 @@ Item {
                 RowLayout {
                     visible: !root.fullscreen
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 45
+                    Layout.preferredHeight: 42
                     Layout.leftMargin: 14
                     Layout.rightMargin: 14
-                    spacing: 12
+                    spacing: 14
+
                     Repeater {
                         model: [
                             { title: "FORMAT", value: root.signalAvailable ? root.controller.resolutionText : "—" },
@@ -168,27 +180,33 @@ Item {
             }
         }
 
+        // Let each control deck size itself cleanly from its contents with zero bottom piercing
         RowLayout {
-            Layout.fillWidth: true
-            Layout.minimumHeight: implicitHeight
-            Layout.maximumHeight: implicitHeight
             visible: !root.fullscreen
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(transportCard.implicitHeight, audioCard.implicitHeight)
             spacing: 14
 
             SectionCard {
+                id: transportCard
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 padding: 14
+                contentSpacing: 10
                 title: "Transport"
+
                 RowLayout {
+                    id: transportControls
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
+
                     AppButton {
                         text: root.running ? "Stop capture" : "Capture"
                         iconName: root.running ? "stop" : "play"
                         enabled: !root.controller.captureBusy && (root.running || root.controller.currentDeviceIndex >= 0)
                         onClicked: root.running ? root.controller.stopCapture() : root.controller.startCapture()
                     }
+
                     AppButton {
                         text: root.controller.recording ? root.controller.recordingTime : "Record"
                         variant: "primary"
@@ -197,6 +215,7 @@ Item {
                         enabled: root.controller.deviceReady || root.controller.recording
                         onClicked: root.controller.toggleRecording()
                     }
+
                     AppButton {
                         text: root.controller.streaming ? root.controller.streamTime : "Go live"
                         iconName: root.controller.streaming ? "stop" : "broadcast"
@@ -210,10 +229,13 @@ Item {
                                 root.controller.toggleStreaming()
                         }
                     }
+
                     IconButton {
                         iconName: "settings"
+                        variant: "subtle"
                         tooltip: "Stream destination"
                         onClicked: streamPopup.open()
+
                         StreamTargetPopup {
                             id: streamPopup
                             controller: root.controller
@@ -221,7 +243,9 @@ Item {
                             y: -height - 8
                         }
                     }
+
                     Item { Layout.fillWidth: true }
+
                     AppButton {
                         iconName: "camera"
                         text: "Snapshot"
@@ -232,34 +256,45 @@ Item {
             }
 
             SectionCard {
-                Layout.preferredWidth: Math.min(root.width * 0.34, 430)
+                id: audioCard
+                Layout.preferredWidth: Math.min(Math.max(320, root.width * 0.34), 430)
                 Layout.fillHeight: true
                 padding: 14
+                contentSpacing: 10
+
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 10
+
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
+
                         ModuleTitle { text: "Audio monitor" }
+
                         Item { Layout.fillWidth: true }
+
                         IconButton {
-                            size: 26
+                            size: 28
                             active: root.controller.audioMuted
                             iconName: active ? "volume-off" : "volume"
                             tooltip: active ? "Unmute monitor" : "Mute monitor"
                             onClicked: root.controller.toggleAudioMuted()
                         }
+
                         AppSlider {
-                            Layout.preferredWidth: 62
+                            Layout.preferredWidth: 74
                             value: root.controller.monitorVolume
                             onMoved: (level) => root.controller.setMonitorVolume(level)
                         }
+
                         Readout {
-                            Layout.preferredWidth: 34
+                            Layout.preferredWidth: 36
                             horizontalAlignment: Text.AlignRight
                             text: Math.round(root.controller.monitorVolume * 100) + "%"
                         }
                     }
+
                     VuMeter {
                         Layout.fillWidth: true
                         levelLeft: root.controller.audioLevelLeft
@@ -274,6 +309,7 @@ Item {
             visible: !root.fullscreen
             Layout.fillWidth: true
             spacing: 20
+
             Readout { text: root.controller.usbThroughputText }
             Readout {
                 text: root.controller.droppedFrames + " dropped frames"

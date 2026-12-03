@@ -113,6 +113,8 @@ set(REJECTED_UI_ICONS
     shield.svg
     lock.svg
     check.svg
+    warning.svg
+    research.svg
     external.svg
     product-cv710.png
     product-gc550.png

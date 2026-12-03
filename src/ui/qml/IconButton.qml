@@ -17,5 +17,5 @@ AppButton {
     Accessible.name: tooltip
     ToolTip.text: tooltip
     ToolTip.visible: hovered && tooltip.length > 0
-    ToolTip.delay: 450
+    ToolTip.delay: 400
 }

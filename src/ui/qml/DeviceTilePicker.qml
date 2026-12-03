@@ -35,43 +35,61 @@ Item {
                 readonly property bool present: Boolean(modelData.present)
                 readonly property string iconName: modelData.productIcon && modelData.productIcon.length > 0
                     ? modelData.productIcon : "product-uvc"
-                readonly property string tagText: modelData.backendTag && modelData.backendTag.length > 0
+                readonly property string fullTagText: modelData.backendTag && modelData.backendTag.length > 0
                     ? modelData.backendTag : (modelData.backend ? modelData.backend : "")
+                readonly property string shortTagText: Theme.shortBackendTag(fullTagText)
                 readonly property string subtitleText: modelData.subtitle && modelData.subtitle.length > 0
                     ? modelData.subtitle : (modelData.model ? modelData.model : "")
 
-                activeFocusOnTab: true
+                activeFocusOnTab: root.enabled
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name
-                Keys.onReturnPressed: root.activated(index)
-                Keys.onSpacePressed: root.activated(index)
+                Keys.onReturnPressed: if (root.enabled) root.activated(index)
+                Keys.onSpacePressed: if (root.enabled) root.activated(index)
                 width: root.tileWidth
                 height: root.tileHeight
                 radius: Theme.radiusMd
-                color: selected
-                    ? Theme.surfaceElevated
-                    : (tileMouse.containsMouse && root.enabled ? Theme.surfaceElevated : Theme.surface)
+                clip: true
+                color: {
+                    if (tileMouse.pressed && root.enabled)
+                        return Theme.surfaceElevated
+                    if (selected || (tileMouse.containsMouse && root.enabled))
+                        return Theme.surfaceElevated
+                    return Theme.surface
+                }
                 border.width: activeFocus ? 2 : 1
-                border.color: selected || activeFocus
-                    ? Theme.transport
-                    : (tileMouse.containsMouse && root.enabled ? Theme.border : Theme.borderSoft)
-                opacity: root.enabled ? (present ? 1.0 : 0.9) : 0.55
-                scale: tileMouse.pressed && root.enabled ? 0.97 : (tileMouse.containsMouse && root.enabled ? 1.015 : 1.0)
+                border.color: {
+                    if (activeFocus)
+                        return Theme.focusRing
+                    if (selected)
+                        return Theme.transport
+                    if (tileMouse.containsMouse && root.enabled)
+                        return Theme.borderStrong
+                    return Theme.border
+                }
+                opacity: root.enabled ? (present ? 1.0 : 0.88) : 0.52
+                scale: tileMouse.pressed && root.enabled ? 0.98 : (tileMouse.containsMouse && root.enabled ? 1.01 : 1.0)
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
                     visible: tile.selected
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Theme.withAlpha(Theme.transport, 0.10) }
+                        GradientStop { position: 0.0; color: Theme.withAlpha(Theme.transport, 0.11) }
                         GradientStop { position: 0.55; color: "transparent" }
                     }
                 }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: tileMouse.pressed && root.enabled
+                        ? Theme.pressedOverlay
+                        : (tileMouse.containsMouse && root.enabled ? Theme.hoverOverlay : "transparent")
+                }
+
                 Behavior on scale {
                     NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
-                }
-                Behavior on color {
-                    ColorAnimation { duration: Theme.durationFast }
                 }
                 Behavior on border.color {
                     ColorAnimation { duration: Theme.durationFast }
@@ -82,14 +100,13 @@ Item {
                     anchors.margins: 12
                     spacing: 6
 
-                    // Top row: live indicator dot + backend tag pill
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
 
                         Rectangle {
-                            implicitWidth: 7
-                            implicitHeight: 7
+                            Layout.preferredWidth: 7
+                            Layout.preferredHeight: 7
                             radius: 3.5
                             color: tile.present ? Theme.success : Theme.textFaint
                         }
@@ -100,20 +117,23 @@ Item {
                             font.pixelSize: Theme.fontMicro
                             color: Theme.textMuted
                         }
+
                         Item { Layout.fillWidth: true }
 
                         Rectangle {
-                            visible: tile.tagText.length > 0
-                            implicitHeight: 18
-                            implicitWidth: Math.min(tagLabel.implicitWidth + 12, tile.width - 108)
+                            visible: tile.shortTagText.length > 0
+                            Layout.preferredHeight: 19
+                            Layout.preferredWidth: Math.min(tagLabel.implicitWidth + 12, Math.max(44, tile.width - 112))
+                            Layout.maximumWidth: Math.max(44, tile.width - 112)
                             radius: Theme.radiusPill
+                            clip: true
                             color: tile.selected
                                 ? Theme.transportSoft
                                 : Theme.withAlpha(Theme.textPrimary, Theme.darkMode ? 0.06 : 0.05)
                             border.width: 1
                             border.color: tile.selected
-                                ? Theme.withAlpha(Theme.transport, 0.35)
-                                : Theme.borderSoft
+                                ? Theme.withAlpha(Theme.transport, 0.38)
+                                : Theme.border
 
                             Text {
                                 id: tagLabel
@@ -123,16 +143,15 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
-                                text: tile.tagText
+                                text: tile.shortTagText
                                 color: tile.selected ? Theme.transport : Theme.textMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 9
+                                font.pixelSize: Theme.fontMicro
                                 font.weight: Theme.weightMedium
                             }
                         }
                     }
 
-                    // Middle: product illustration
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -140,7 +159,7 @@ Item {
                         Image {
                             anchors.centerIn: parent
                             width: Math.min(parent.width, 152)
-                            height: Math.min(parent.height, 78)
+                            height: Math.min(parent.height, 74)
                             source: Theme.productImage(tile.iconName)
                             fillMode: Image.PreserveAspectFit
                             smooth: true
@@ -149,7 +168,6 @@ Item {
                         }
                     }
 
-                    // Bottom: device name + model/ID subtitle
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
@@ -171,16 +189,18 @@ Item {
                             text: tile.subtitleText
                             color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontMicro
                             horizontalAlignment: Text.AlignLeft
                             elide: Text.ElideRight
                         }
                     }
                 }
 
-                ToolTip.text: tagText
-                ToolTip.visible: tileMouse.containsMouse && tagLabel.truncated
-                ToolTip.delay: 450
+                ToolTip.text: tile.fullTagText !== tile.shortTagText && tile.fullTagText.length > 0
+                    ? tile.modelData.name + " — " + tile.fullTagText
+                    : ""
+                ToolTip.visible: tileMouse.containsMouse && ToolTip.text.length > 0
+                ToolTip.delay: 350
 
                 MouseArea {
                     id: tileMouse

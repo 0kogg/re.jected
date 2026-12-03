@@ -14,6 +14,25 @@ Popup {
     width: 390
     y: -height - 10
 
+    readonly property var platforms: [
+        { label: "Custom endpoint", url: "" },
+        { label: "Twitch (RTMP)", url: "rtmp://live.twitch.tv/app/" },
+        { label: "YouTube Live (RTMP)", url: "rtmp://a.rtmp.youtube.com/live2/" },
+        { label: "Kick (RTMPS)", url: "rtmps://fa723fc1b171.global-contribute.live-video.net/app/" },
+        { label: "SRT Caller (Low-latency)", url: "srt://127.0.0.1:9000?mode=caller" }
+    ]
+
+    function selectedPlatformIndex() {
+        if (!controller)
+            return 0
+        const current = controller.streamUrl.trim()
+        for (let i = 1; i < platforms.length; ++i) {
+            if (current === platforms[i].url)
+                return i
+        }
+        return 0
+    }
+
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
         NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.durationFast; easing.type: Easing.OutCubic }
@@ -26,7 +45,7 @@ Popup {
         radius: Theme.radiusMd
         color: Theme.surfaceElevated
         border.width: 1
-        border.color: Theme.border
+        border.color: Theme.borderStrong
     }
 
     contentItem: ColumnLayout {
@@ -34,49 +53,25 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 10
 
             Text {
-                Layout.fillWidth: true
-                text: "STREAM TARGET"
-                color: Theme.textFaint
+                text: "PLATFORM"
+                color: Theme.textMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.letterSpacing: 1.0
+                font.pixelSize: Theme.fontMicro
+                font.letterSpacing: 0.9
             }
 
-            Repeater {
-                model: [
-                    { label: "Twitch", url: "rtmp://live.twitch.tv/app/" },
-                    { label: "YouTube", url: "rtmp://a.rtmp.youtube.com/live2/" },
-                    { label: "Kick", url: "rtmps://fa723fc1b171.global-contribute.live-video.net/app/" },
-                    { label: "SRT", url: "srt://127.0.0.1:9000?mode=caller" }
-                ]
-
-                Rectangle {
-                    id: presetChip
-                    required property var modelData
-                    Layout.preferredWidth: presetLabel.implicitWidth + 12
-                    Layout.preferredHeight: 22
-                    radius: 4
-                    color: Theme.surfaceSunken
-                    border.width: 1
-                    border.color: Theme.border
-
-                    Text {
-                        id: presetLabel
-                        anchors.centerIn: parent
-                        text: presetChip.modelData.label
-                        color: Theme.textSecondary
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (streamPopup.controller) {
-                            streamPopup.controller.setStreamUrl(presetChip.modelData.url)
-                        }
+            AppComboBox {
+                Layout.fillWidth: true
+                model: streamPopup.platforms.map(item => item.label)
+                currentIndex: streamPopup.selectedPlatformIndex()
+                onActivated: (index) => {
+                    if (index > 0 && streamPopup.controller) {
+                        const url = streamPopup.platforms[index].url
+                        popupUrlField.text = url
+                        streamPopup.controller.setStreamUrl(url)
                     }
                 }
             }
@@ -85,6 +80,7 @@ Popup {
         TextField {
             id: popupUrlField
             Layout.fillWidth: true
+            Layout.preferredHeight: Theme.controlHeight
             placeholderText: "rtmp://... or srt://..."
             text: streamPopup.controller ? streamPopup.controller.streamUrl : ""
             color: Theme.textPrimary
@@ -97,14 +93,15 @@ Popup {
             background: Rectangle {
                 radius: Theme.radiusSm
                 color: Theme.surfaceSunken
-                border.width: 1
-                border.color: popupUrlField.activeFocus ? Theme.accent : Theme.border
+                border.width: popupUrlField.activeFocus ? 2 : 1
+                border.color: popupUrlField.activeFocus ? Theme.focusRing : Theme.borderStrong
             }
         }
 
         TextField {
             id: popupKeyField
             Layout.fillWidth: true
+            Layout.preferredHeight: Theme.controlHeight
             placeholderText: "Stream key (optional for SRT)"
             echoMode: TextInput.Password
             text: streamPopup.controller ? streamPopup.controller.streamKey : ""
@@ -118,8 +115,8 @@ Popup {
             background: Rectangle {
                 radius: Theme.radiusSm
                 color: Theme.surfaceSunken
-                border.width: 1
-                border.color: popupKeyField.activeFocus ? Theme.accent : Theme.border
+                border.width: popupKeyField.activeFocus ? 2 : 1
+                border.color: popupKeyField.activeFocus ? Theme.focusRing : Theme.borderStrong
             }
         }
 
@@ -162,7 +159,7 @@ Popup {
 
             AppButton {
                 text: streamPopup.controller.streaming ? "End Live" : "Start Stream"
-                variant: "accent"
+                variant: streamPopup.controller.streaming ? "danger" : "transport"
                 compact: true
                 enabled: streamPopup.controller.deviceReady || streamPopup.controller.streaming
                 onClicked: {

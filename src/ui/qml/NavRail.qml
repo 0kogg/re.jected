@@ -20,16 +20,9 @@ Rectangle {
         { icon: "about", label: "About" }
     ]
 
-    Rectangle {
-        anchors.right: parent.right
-        width: 1
-        height: parent.height
-        color: Theme.border
-    }
-
     Column {
         anchors.top: parent.top
-        anchors.topMargin: 14
+        anchors.topMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 4
 

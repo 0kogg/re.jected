@@ -95,6 +95,27 @@ ApplicationWindow {
         }
     }
 
+    // Contiguous L-chrome border (horizontal + vertical meet cleanly at one pixel)
+    Rectangle {
+        visible: !app.fullscreen
+        x: Theme.navRailWidth
+        y: Theme.topBarHeight
+        width: parent.width - Theme.navRailWidth
+        height: 1
+        color: Theme.border
+        z: 10
+    }
+
+    Rectangle {
+        visible: !app.fullscreen
+        x: Theme.navRailWidth
+        y: Theme.topBarHeight
+        width: 1
+        height: parent.height - Theme.topBarHeight
+        color: Theme.border
+        z: 10
+    }
+
     Rectangle {
         id: toast
 

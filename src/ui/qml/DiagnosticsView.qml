@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -34,6 +36,12 @@ Item {
         }
     ]
 
+    function diagnosticValueTone(label, tone) {
+        if (label === "USB VID:PID" && tone === "accent")
+            return "default"
+        return tone || "default"
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.spaceXl
@@ -47,7 +55,7 @@ Item {
             AppButton {
                 text: "Refresh"
                 iconName: "refresh"
-                variant: "ghost"
+                variant: "subtle"
                 compact: true
                 onClicked: if (root.controller) root.controller.refreshDiagnostics()
             }
@@ -87,10 +95,10 @@ Item {
 
                         Text {
                             text: summaryTile.modelData.label
-                            color: Theme.textFaint
+                            color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.letterSpacing: 1.0
+                            font.pixelSize: Theme.fontMicro
+                            font.letterSpacing: 0.9
                         }
 
                         RowLayout {
@@ -117,9 +125,9 @@ Item {
 
                         Text {
                             text: summaryTile.modelData.detail
-                            color: Theme.textFaint
+                            color: Theme.textMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontMicro
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -146,7 +154,7 @@ Item {
             GridLayout {
                 id: diagnosticGrid
                 width: flick.width - 10
-                columns: width > 880 ? 2 : 1
+                columns: width > 820 ? 2 : 1
                 columnSpacing: 14
                 rowSpacing: 14
 
@@ -174,13 +182,14 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: 0
 
+                                    // Compact fixed label column + left-aligned value avoids wide eye-travel canyons
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 30
-                                        spacing: 10
+                                        Layout.preferredHeight: 32
+                                        spacing: 12
 
                                         Text {
-                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 144
                                             text: diagnosticRow.modelData.label
                                             color: Theme.textMuted
                                             font.family: Theme.fontUi
@@ -189,11 +198,15 @@ Item {
                                         }
 
                                         Text {
+                                            Layout.fillWidth: true
                                             text: diagnosticRow.modelData.value
-                                            color: Theme.toneColor(diagnosticRow.modelData.tone)
+                                            color: Theme.toneColor(root.diagnosticValueTone(
+                                                diagnosticRow.modelData.label,
+                                                diagnosticRow.modelData.tone))
                                             font.family: Theme.fontMono
                                             font.pixelSize: Theme.fontXs
-                                            horizontalAlignment: Text.AlignRight
+                                            font.weight: Theme.weightMedium
+                                            horizontalAlignment: Text.AlignLeft
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -226,6 +239,7 @@ Item {
                                   ? "Refresh AT88SC"
                                   : "Read AT88SC"
                             iconName: "lock"
+                            variant: "secondary"
                             compact: true
                             onClicked: if (root.controller) root.controller.readAuthCounters()
                         }
@@ -254,9 +268,9 @@ Item {
                                 height: 28
                                 width: counterRow.implicitWidth + 20
                                 radius: Theme.radiusSm
-                                color: Theme.surfaceElevated
+                                color: Theme.surfaceSunken
                                 border.width: 1
-                                border.color: Theme.borderSoft
+                                border.color: Theme.border
 
                                 RowLayout {
                                     id: counterRow
@@ -265,9 +279,9 @@ Item {
 
                                     Text {
                                         text: counterTile.modelData.label
-                                        color: Theme.textFaint
+                                        color: Theme.textMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 9
+                                        font.pixelSize: Theme.fontMicro
                                         font.letterSpacing: 0.3
                                     }
 

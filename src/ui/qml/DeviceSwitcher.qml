@@ -9,18 +9,23 @@ Rectangle {
     required property AppController controller
     readonly property var selectedDevice: controller.currentDeviceIndex >= 0
         ? controller.devices[controller.currentDeviceIndex] : null
-    implicitWidth: 360
-    implicitHeight: 44
+    readonly property bool triggerEnabled: !deviceTrigger.controller.coreAttached
+        || (!deviceTrigger.controller.captureBusy && !deviceTrigger.controller.recording)
+
+    implicitWidth: 340
+    implicitHeight: 42
     radius: height / 2
     color: (triggerMouse.containsMouse || deviceTilePopup.visible)
         ? Theme.surfaceElevated : Theme.surface
-    border.width: 1
-    border.color: activeFocus || deviceTilePopup.visible
-        ? Theme.transport : Theme.border
-    opacity: triggerEnabled ? 1.0 : 0.6
-
-    readonly property bool triggerEnabled: !deviceTrigger.controller.coreAttached
-        || (!deviceTrigger.controller.captureBusy && !deviceTrigger.controller.recording)
+    border.width: activeFocus ? 2 : 1
+    border.color: {
+        if (activeFocus)
+            return Theme.focusRing
+        if (deviceTilePopup.visible)
+            return Theme.transport
+        return triggerMouse.containsMouse ? Theme.borderStrong : Theme.borderStrong
+    }
+    opacity: triggerEnabled ? 1.0 : 0.55
 
     Behavior on color {
         ColorAnimation { duration: Theme.durationFast }
@@ -33,8 +38,8 @@ Rectangle {
         spacing: 10
 
         Image {
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 22
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 20
             source: Theme.productImage(deviceTrigger.selectedDevice && deviceTrigger.selectedDevice.productIcon
                                        ? deviceTrigger.selectedDevice.productIcon : "product-uvc")
             fillMode: Image.PreserveAspectFit
@@ -80,6 +85,7 @@ Rectangle {
     Accessible.name: "Select capture device"
     Keys.onSpacePressed: if (triggerEnabled) deviceTilePopup.open()
     Keys.onReturnPressed: if (triggerEnabled) deviceTilePopup.open()
+
     MouseArea {
         id: triggerMouse
         anchors.fill: parent
@@ -112,10 +118,10 @@ Rectangle {
         }
 
         background: Rectangle {
-            color: Theme.surface
+            color: Theme.surfaceElevated
             radius: Theme.radiusMd
             border.width: 1
-            border.color: Theme.border
+            border.color: Theme.borderStrong
         }
 
         contentItem: ColumnLayout {
@@ -127,9 +133,9 @@ Rectangle {
 
                 Text {
                     text: "SELECT CAPTURE DEVICE"
-                    color: Theme.textFaint
+                    color: Theme.textMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontMicro
                     font.letterSpacing: 1.0
                 }
 
@@ -138,6 +144,7 @@ Rectangle {
                 AppButton {
                     text: "Rescan"
                     iconName: "refresh"
+                    variant: "subtle"
                     compact: true
                     onClicked: if (deviceTrigger.controller) deviceTrigger.controller.refreshDevices()
                 }
@@ -146,7 +153,7 @@ Rectangle {
             Text {
                 visible: !deviceTrigger.controller || deviceTrigger.controller.devices.length === 0
                 Layout.fillWidth: true
-                text: "No capture devices detected. Connect a CV710, GC550/GC551, or UVC card and rescan."
+                text: "No capture devices detected. Connect a capture card and rescan."
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fontSm

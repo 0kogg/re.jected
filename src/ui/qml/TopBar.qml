@@ -34,6 +34,7 @@ Rectangle {
 
         StatusBadge {
             Layout.leftMargin: 4
+            tone: "info"
             label: root.controller.releaseChannel + "  v" + root.controller.version
             compact: true
         }
@@ -46,24 +47,19 @@ Rectangle {
             variant: "transport"
             text: "DEMO"
             Accessible.name: "Exit demo mode"
-            ToolTip.text: "Exit demo mode"
+            ToolTip.text: "Click to exit UI demo mode"
             ToolTip.visible: hovered
             onClicked: root.controller.setDemoMode(false)
         }
 
         StatusBadge {
+            Layout.maximumWidth: 320
             dot: true
             compact: true
             tone: root.controller.deviceReady ? "success" : "muted"
             label: root.controller.deviceReady
-                ? root.controller.activeDeviceName + "  ·  " + root.controller.usbStatusText : "No device connected"
+                ? root.controller.activeDeviceName + " · " + root.controller.usbStatusText
+                : "No device connected"
         }
-    }
-
-    Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 1
-        color: Theme.border
     }
 }

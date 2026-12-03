@@ -18,8 +18,6 @@ Item {
     function litSegments(db) {
         const clamped = Math.max(root.minDb, Math.min(0, db))
         const normalized = (clamped - root.minDb) / (0 - root.minDb)
-        // Slightly compressed visual scale so typical programme levels fill the
-        // meter naturally while true peaks still light the amber segments.
         return Math.round(Math.pow(normalized, 0.75) * root.segments)
     }
 
@@ -33,7 +31,7 @@ Item {
         id: meterColumn
         anchors.left: parent.left
         anchors.right: parent.right
-        spacing: 4
+        spacing: 5
 
         Repeater {
             model: ["L", "R"]
@@ -56,32 +54,42 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                 }
 
-                RowLayout {
+                // Qt 6.4-safe contiguous segmented bar: rounded outer track clips square inner segments
+                Rectangle {
                     Layout.fillWidth: true
-                    spacing: 2
+                    Layout.preferredHeight: 8
+                    radius: 4
+                    clip: true
+                    color: Theme.meterTrack
 
-                    Repeater {
-                        model: root.segments
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 2
 
-                        delegate: Rectangle {
-                            required property int index
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 7
-                            radius: 1
-                            color: {
-                                if (index >= root.litSegments(meterRow.levelValue))
-                                    return Theme.meterInactive
-                                if (index >= root.segments - 2)
-                                    return Theme.accent
-                                return index >= Math.floor(root.segments * 0.78)
-                                    ? Theme.warning : Theme.success
-                            }
-                            opacity: root.muted ? 0.35 : 1
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.durationFast }
-                            }
-                            Behavior on opacity {
-                                NumberAnimation { duration: Theme.durationFast }
+                        Repeater {
+                            model: root.segments
+
+                            delegate: Rectangle {
+                                required property int index
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 0
+                                color: {
+                                    if (index >= root.litSegments(meterRow.levelValue))
+                                        return Theme.meterInactive
+                                    if (index >= root.segments - 2)
+                                        return Theme.accent
+                                    return index >= Math.floor(root.segments * 0.78)
+                                        ? Theme.warning : Theme.success
+                                }
+                                opacity: root.muted ? 0.35 : 1.0
+
+                                Behavior on color {
+                                    ColorAnimation { duration: Theme.durationFast }
+                                }
+                                Behavior on opacity {
+                                    NumberAnimation { duration: Theme.durationFast }
+                                }
                             }
                         }
                     }
@@ -93,7 +101,7 @@ Item {
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fontMicro
                     horizontalAlignment: Text.AlignRight
-                    Layout.preferredWidth: 54
+                    Layout.preferredWidth: 52
                     verticalAlignment: Text.AlignVCenter
                 }
             }

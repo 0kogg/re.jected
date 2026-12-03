@@ -15,23 +15,42 @@ Button {
     leftPadding: 2
     rightPadding: 2
     spacing: 4
+    hoverEnabled: true
+    scale: down ? 0.96 : 1.0
     font.family: Theme.fontUi
     font.weight: active ? Theme.weightSemiBold : Theme.weightMedium
     font.pixelSize: Theme.fontMicro
-    palette.buttonText: active ? Theme.textPrimary : Theme.textMuted
+    palette.buttonText: active ? Theme.textPrimary : (hovered ? Theme.textSecondary : Theme.textMuted)
     icon.source: Theme.icon(iconName)
-    icon.color: active ? Theme.transport : Theme.textMuted
+    icon.color: active ? Theme.transport : (hovered ? Theme.textPrimary : Theme.textMuted)
     icon.width: 20
     icon.height: 20
     ToolTip.text: label
     ToolTip.visible: hovered
-    ToolTip.delay: 600
+    ToolTip.delay: 500
+
+    Behavior on scale {
+        NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+    }
 
     background: Rectangle {
         radius: Theme.radiusSm
-        color: root.active ? Theme.transportSoft : (root.hovered ? Theme.surfaceElevated : "transparent")
-        border.width: root.visualFocus ? 2 : 0
-        border.color: Theme.transport
+        color: {
+            if (root.down)
+                return Theme.pressedOverlay
+            if (root.active)
+                return Theme.transportSoft
+            if (root.hovered)
+                return Theme.hoverOverlay
+            return "transparent"
+        }
+        border.width: root.visualFocus ? 2 : (root.active ? 1 : 0)
+        border.color: root.visualFocus ? Theme.focusRing : Theme.withAlpha(Theme.transport, 0.25)
+
+        Behavior on color {
+            ColorAnimation { duration: Theme.durationFast }
+        }
+
         Rectangle {
             visible: root.active
             anchors.left: parent.left

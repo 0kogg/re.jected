@@ -5,10 +5,7 @@ import QtQuick
 /*
   RE:jected design tokens.
 
-  Single source of truth for colours, typography, radii and motion.  The
-  palette is deliberately fixed (dark by default, neutral light counterpart)
-  and the accent is never used for large surfaces — only state, focus and
-  primary action.
+  Single source of truth for colours, typography, radii, states and motion.
 */
 QtObject {
     id: root
@@ -18,46 +15,55 @@ QtObject {
 
     // ── Surfaces ────────────────────────────────────────────────────────────
     readonly property color background: darkMode ? "#100f0f" : "#f0f0f3"
-    readonly property color chrome: darkMode ? "#151518" : "#FFFFFF"
+    readonly property color chrome: darkMode ? "#18181d" : "#FFFFFF"
     readonly property color surface: darkMode ? "#1c1d22" : "#FFFFFF"
-    readonly property color surfaceElevated: darkMode ? "#282931" : "#e9e9ee"
-    readonly property color surfaceSunken: darkMode ? "#16161a" : "#f4f4f7"
-    readonly property color border: darkMode ? "#383940" : "#cbccd3"
-    readonly property color borderSoft: darkMode ? "#2e2f36" : "#dedfe5"
+    readonly property color surfaceElevated: darkMode ? "#282931" : "#FFFFFF"
+    readonly property color surfaceSunken: darkMode ? "#141418" : "#e9e9ee"
+    readonly property color border: darkMode ? "#32333b" : "#d4d5dc"
+    readonly property color borderSoft: darkMode ? "#26272e" : "#e3e4ea"
+    readonly property color borderStrong: darkMode ? "#60626f" : "#85878f"
     readonly property color highlight: darkMode ? "#12FFFFFF" : "#66FFFFFF"
+
+    // ── Interactive overlays & focus ────────────────────────────────────────
+    readonly property color hoverOverlay: darkMode ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.045)
+    readonly property color pressedOverlay: darkMode ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.095)
+    readonly property color focusRing: darkMode ? "#9db4ff" : "#2f5bd0"
+    readonly property color textDisabled: darkMode ? "#6a6a74" : "#9a9aa4"
 
     // ── Accent & state ──────────────────────────────────────────────────────
     readonly property color coral: "#ff4545"
     readonly property color indigo: "#4547ff"
-    readonly property color transport: darkMode ? "#aaaaFF" : "#4244ad"
-    readonly property color transportSoft: withAlpha(transport, darkMode ? 0.13 : 0.10)
+    readonly property color transport: darkMode ? "#9aa0ff" : "#4244ad"
+    readonly property color transportSoft: withAlpha(transport, darkMode ? 0.14 : 0.10)
+    readonly property color info: darkMode ? "#8fb4ff" : "#2f5bd0"
+    readonly property color infoSoft: withAlpha(info, darkMode ? 0.14 : 0.10)
     readonly property color accent: darkMode ? coral : "#b62636"
-    readonly property color accentHover: darkMode ? "#FF6262" : "#EE3535"
+    readonly property color accentHover: darkMode ? "#FF6262" : "#CE2F40"
     readonly property color accentSoft: withAlpha(accent, darkMode ? 0.14 : 0.10)
     readonly property color success: darkMode ? "#74d6ad" : "#006644"
-    readonly property color successSoft: withAlpha(success, darkMode ? 0.13 : 0.10)
+    readonly property color successSoft: withAlpha(success, darkMode ? 0.14 : 0.10)
     readonly property color warning: darkMode ? "#e6bb75" : "#805406"
-    readonly property color warningSoft: withAlpha(warning, darkMode ? 0.13 : 0.10)
+    readonly property color warningSoft: withAlpha(warning, darkMode ? 0.14 : 0.10)
     readonly property color danger: darkMode ? "#FF6B6B" : "#ae273a"
-    readonly property color dangerSoft: withAlpha(danger, darkMode ? 0.13 : 0.10)
+    readonly property color dangerSoft: withAlpha(danger, darkMode ? 0.14 : 0.10)
 
     // ── Text ────────────────────────────────────────────────────────────────
     readonly property color textPrimary: darkMode ? "#e9e9eb" : "#141519"
     readonly property color textSecondary: darkMode ? "#c2c1c8" : "#454A56"
     readonly property color textMuted: darkMode ? "#a3a3ae" : "#565862"
     readonly property color textFaint: darkMode ? "#9695a1" : "#62636e"
-    readonly property color textOnAccent: darkMode ? "#100f0f" : "#ffffff"
+    readonly property color textOnAccent: "#ffffff"
 
     // ── Meters & media ──────────────────────────────────────────────────────
-    readonly property color meterInactive: darkMode ? "#383940" : "#E1E5EB"
-    readonly property color meterTrack: darkMode ? "#15161A" : "#EEF1F5"
+    readonly property color meterInactive: darkMode ? "#303139" : "#dce0e7"
+    readonly property color meterTrack: darkMode ? "#141418" : "#e5e7ed"
     readonly property color previewBackground: "#09090c"
-    readonly property color scrim: "#B3000000"
+    readonly property color scrim: darkMode ? Qt.rgba(0, 0, 0, 0.65) : Qt.rgba(0, 0, 0, 0.42)
 
     // ── Geometry ────────────────────────────────────────────────────────────
     readonly property int radiusSm: 6
-    readonly property int radiusMd: 9
-    readonly property int radiusLg: 16
+    readonly property int radiusMd: 10
+    readonly property int radiusLg: 14
     readonly property int radiusPill: 999
 
     readonly property int spaceXs: 4
@@ -90,9 +96,9 @@ QtObject {
     readonly property int weightBold: Font.Bold
 
     // ── Motion ──────────────────────────────────────────────────────────────
-    readonly property int durationFast: animationsEnabled ? 110 : 0
-    readonly property int durationNormal: animationsEnabled ? 180 : 0
-    readonly property int durationSlow: animationsEnabled ? 260 : 0
+    readonly property int durationFast: animationsEnabled ? 105 : 0
+    readonly property int durationNormal: animationsEnabled ? 170 : 0
+    readonly property int durationSlow: animationsEnabled ? 250 : 0
 
     // ── Helpers ─────────────────────────────────────────────────────────────
     function withAlpha(c, a) {
@@ -109,14 +115,29 @@ QtObject {
         return "qrc:/icons/" + name + ".png"
     }
 
+    function shortBackendTag(tag) {
+        if (!tag)
+            return ""
+        const lower = tag.toLowerCase()
+        if (lower.indexOf("v4l2") >= 0 && lower.indexOf("usb") >= 0)
+            return "V4L2 | USB"
+        if (lower.indexOf("v4l2") >= 0)
+            return "V4L2"
+        if (lower.indexOf("direct usb") >= 0)
+            return "USB"
+        return tag
+    }
+
     function toneColor(tone) {
         switch (tone) {
         case "success": return success
         case "warning": return warning
         case "error":
         case "danger": return danger
+        case "info": return info
         case "transport": return transport
         case "accent": return accent
+        case "neutral": return textSecondary
         case "muted": return textMuted
         default: return textPrimary
         }
@@ -128,20 +149,30 @@ QtObject {
         case "warning": return warningSoft
         case "error":
         case "danger": return dangerSoft
+        case "info": return infoSoft
         case "transport": return transportSoft
         case "accent": return accentSoft
-        default: return darkMode ? withAlpha(textPrimary, 0.06) : withAlpha(textPrimary, 0.05)
+        default: return darkMode ? withAlpha(textPrimary, 0.07) : withAlpha(textPrimary, 0.05)
         }
     }
 
     function compatibilityTone(status) {
         switch (status) {
         case "Tested": return "success"
-        case "Experimental": return "warning"
+        case "Experimental":
         case "Partial": return "warning"
         case "Unsupported": return "danger"
-        case "Research": return "muted"
+        case "Research": return "info"
         default: return "muted"
+        }
+    }
+
+    function compatibilityIcon(status) {
+        switch (status) {
+        case "Tested": return "check"
+        case "Experimental":
+        case "Partial": return "warning"
+        default: return "research"
         }
     }
 }
