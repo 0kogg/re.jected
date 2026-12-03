@@ -3,9 +3,9 @@
 **Hard Decision (2026-12-03):** **Ditch and delete the current 6-tab TopBar + NavRail utility UI (`src/ui/qml/`) completely — NO incremental patching onto the old shell.** Build a clean-slate **AVerMedia Streaming Center**-inspired UI ([reference](https://www.avermedia.com/product-detail/StreamingCenter)) from scratch in Qt 6 / QML (keeping C++ core/backends/recorder/virtualcam and migrating/expanding `AppController` domain bridges cleanly), with zero Chromium bloat, zero accounts, zero telemetry, and zero AT88SC fuse risk.
 
 ### Legacy UI Layout Removal & Rewrite Scope
-- [ ] **Scrap the entire current 6-tab app shell and page layouts** (`Main.qml`, `TopBar.qml`, `NavRail.qml`, `CaptureView.qml`, `RecordingsView.qml`, `DevicesView.qml`, `DiagnosticsView.qml`, `SettingsView.qml`, `AboutView.qml`, etc.) — **zero carry-over of the old 6-page layout**.
-- [ ] Keep C++ core/backends/recorder/virtualcam, brand SVGs (`rejected-icon*.svg`, `rejected-logo*.svg`), and any low-level UI primitives worth reusing/adapting (`Theme.qml`, `AppButton.qml`, `AppComboBox.qml`, `AppSlider.qml`, `ToggleSwitch.qml`, `StatusBadge.qml`, `VuMeter.qml`).
-- [ ] Build the new QML UI cleanly around the **2-Mode Animated Startup Screen** + **AVerMedia Streaming Center Workspace** (Function Bar, Card-Only Simple View vs Full Studio with Scenes/Sources/Mixer/Edit+Live Transition/Instant Highlight, and slide-over Settings/Devices/Library drawers).
+- [ ] **Scrap the entire current messy 6-tab app shell and page layouts** (`Main.qml`, `TopBar.qml`, `NavRail.qml`, `CaptureView.qml`, `RecordingsView.qml`, `DevicesView.qml`, `DiagnosticsView.qml`, `SettingsView.qml`, `AboutView.qml`, etc.) — **zero carry-over of the old cluttered layout**.
+- [ ] Keep C++ core/backends/recorder/virtualcam, brand SVGs (`rejected-icon*.svg`, `rejected-logo*.svg`), and low-level QML primitives (`Theme.qml`, `AppButton.qml`, `AppComboBox.qml`, `AppSlider.qml`, `ToggleSwitch.qml`, `StatusBadge.qml`, `VuMeter.qml`).
+- [ ] Keep the default canvas clean and uncluttered: build the **AVerMedia Streaming Center**-style workspace around **overlay settings / slide-over drawers & popovers** (plus the **2-Mode Animated Startup Screen** — *Card Only* vs *Full Studio*), instead of cramming permanent heavy panels everywhere.
 
 ---
 
