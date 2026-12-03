@@ -7,7 +7,7 @@ Rectangle {
     property var controller: null
 
     implicitHeight: Theme.topBarHeight
-    color: Theme.surface
+    color: Theme.chrome
 
     Rectangle {
         anchors.bottom: parent.bottom
@@ -74,42 +74,49 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        RowLayout {
-            spacing: 14
+        Rectangle {
             visible: root.controller ? root.controller.deviceReady : false
+            implicitHeight: 28
+            implicitWidth: deviceChipRow.implicitWidth + 20
+            radius: Theme.radiusPill
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.border
 
             RowLayout {
-                spacing: 6
+                id: deviceChipRow
+                anchors.centerIn: parent
+                spacing: 8
+
                 Rectangle {
-                    Layout.preferredWidth: 5
-                    Layout.preferredHeight: 5
-                    radius: 2.5
-                    color: Theme.success
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: 3
+                    color: root.controller && root.controller.signalLive ? Theme.success : Theme.warning
                 }
+
                 Text {
                     text: root.controller ? root.controller.activeDeviceName : ""
-                    color: Theme.textMuted
+                    color: Theme.textPrimary
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs
+                    font.weight: Theme.weightMedium
                 }
-            }
 
-            Text {
-                text: {
-                    if (!root.controller || root.controller.currentDeviceIndex < 0)
-                        return "—"
-                    const device = root.controller.devices[root.controller.currentDeviceIndex]
-                    return device ? device.vidpid : "—"
+                Text {
+                    visible: root.controller && root.controller.signalLive && root.controller.resolutionText !== "—"
+                    text: root.controller
+                        ? root.controller.resolutionText + " · " + root.controller.frameRateText
+                        : ""
+                    color: Theme.textMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontMicro
                 }
-                color: Theme.textFaint
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.fontMicro
-                font.letterSpacing: 0.4
             }
         }
 
         Text {
-            text: "v" + (root.controller ? root.controller.version : "1.0")
+            text: "v" + (root.controller ? root.controller.version : "0.1.0")
             color: Theme.textFaint
             font.family: Theme.fontMono
             font.pixelSize: Theme.fontMicro

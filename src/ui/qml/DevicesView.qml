@@ -78,15 +78,15 @@ Item {
             id: tileScroll
             visible: root.controller && root.controller.devices.length > 0
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(tilePicker.implicitHeight + 4, 176)
+            Layout.preferredHeight: Math.min(tilePicker.implicitHeight + 6, 188)
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             DeviceTilePicker {
                 id: tilePicker
                 width: tileScroll.availableWidth
-                tileWidth: 162
-                tileHeight: 146
+                tileWidth: 218
+                tileHeight: 164
                 devices: root.controller ? root.controller.devices : []
                 currentIndex: root.controller ? root.controller.currentDeviceIndex : -1
                 enabled: !root.controller || (!root.controller.captureBusy && !root.controller.recording)
@@ -103,9 +103,10 @@ Item {
         }
 
         SectionCard {
+            visible: !!root.controller && root.controller.windowsPlatform
             Layout.fillWidth: true
             title: "Windows WinUSB driver"
-            subtitle: "AT88-free cv710userspace built in — Windows only needs inbox WinUSB bound."
+            subtitle: "AT88-free cv710userspace built in — bind inbox WinUSB once."
             iconName: "devices"
 
             RowLayout {
@@ -113,16 +114,14 @@ Item {
                 spacing: 12
 
                 StatusBadge {
-                    tone: root.controller && root.controller.windowsPlatform ? "accent" : "success"
+                    tone: "accent"
                     dot: true
                     label: root.controller ? root.controller.windowsDriverStatus : "Bundled WinUSB driver ready"
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    text: root.controller && root.controller.windowsPlatform
-                          ? "Installs drivers/rejected-winusb.inf for CV710, GC550, and GC551 via Microsoft inbox WinUSB."
-                          : "Linux uses avmcv710 V4L2 by default with Direct USB fallback. Windows builds bundle rejected-winusb.inf."
+                    text: "Installs drivers/rejected-winusb.inf for CV710, GC550, and GC551 via WinUSB."
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs
@@ -130,18 +129,19 @@ Item {
                 }
 
                 AppButton {
-                    text: root.controller && root.controller.windowsPlatform
-                          ? "Install WinUSB driver"
-                          : "Driver setup info"
+                    text: "Install WinUSB driver"
                     iconName: "shield"
                     compact: true
-                    variant: root.controller && root.controller.windowsPlatform ? "primary" : "ghost"
+                    variant: "primary"
                     onClicked: if (root.controller) root.controller.installWindowsDriver()
                 }
             }
         }
 
-        Item { Layout.preferredHeight: 14 }
+        Item {
+            visible: !!root.controller && root.controller.windowsPlatform
+            Layout.preferredHeight: 14
+        }
 
         Rectangle {
             Layout.fillWidth: true

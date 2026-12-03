@@ -11,8 +11,18 @@ ApplicationWindow {
     height: 860
     minimumWidth: 1024
     minimumHeight: 700
-    title: "RE:jected — Capture"
+    title: "RE:jected"
     color: Theme.background
+
+    Rectangle {
+        anchors.fill: parent
+        visible: Theme.darkMode
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.withAlpha(Theme.accent, 0.045) }
+            GradientStop { position: 0.25; color: Theme.withAlpha(Theme.background, 0.0) }
+            GradientStop { position: 1.0; color: "transparent" }
+        }
+    }
 
     property int currentPage: 0
     readonly property alias appController: app
@@ -188,18 +198,18 @@ ApplicationWindow {
         }
 
         z: 200
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: Theme.topBarHeight + 14
-        anchors.rightMargin: 18
-        width: Math.min(toastRow.implicitWidth + 30, 460)
-        height: 44
-        radius: Theme.radiusMd
-        color: Theme.darkMode ? "#23252C" : "#FFFFFF"
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: 22
+        width: Math.min(toastRow.implicitWidth + 36, 560)
+        height: 40
+        radius: Theme.radiusPill
+        color: Theme.darkMode ? "#1D202A" : "#FFFFFF"
         border.width: 1
-        border.color: Theme.withAlpha(Theme.toneColor(tone), 0.35)
+        border.color: Theme.withAlpha(Theme.toneColor(tone), 0.45)
         opacity: 0
         visible: opacity > 0
+        y: opacity > 0 ? parent.height - height - 22 : parent.height - height - 10
 
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }

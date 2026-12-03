@@ -10,18 +10,21 @@ Item {
     signal clicked()
 
     implicitWidth: Theme.navRailWidth
-    implicitHeight: 54
+    implicitHeight: 52
 
     Rectangle {
         id: indicator
         width: 3
-        height: 24
+        height: root.active ? 22 : 8
         radius: 1.5
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.accent
         opacity: root.active ? 1 : 0
         visible: opacity > 0
+        Behavior on height {
+            NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+        }
         Behavior on opacity {
             NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
         }
@@ -29,12 +32,18 @@ Item {
 
     Rectangle {
         id: background
-        width: 44
-        height: 44
+        width: 42
+        height: 42
         radius: Theme.radiusMd
         anchors.centerIn: parent
+        scale: mouse.pressed ? 0.92 : 1.0
         color: root.active ? Theme.accentSoft
                            : (mouse.containsMouse ? Theme.surfaceElevated : "transparent")
+        border.width: root.active ? 1 : 0
+        border.color: Theme.withAlpha(Theme.accent, 0.30)
+        Behavior on scale {
+            NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
+        }
         Behavior on color {
             ColorAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
         }

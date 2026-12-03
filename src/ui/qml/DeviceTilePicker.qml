@@ -8,8 +8,8 @@ Item {
 
     property var devices: []
     property int currentIndex: -1
-    property int tileWidth: 168
-    property int tileHeight: 152
+    property int tileWidth: 218
+    property int tileHeight: 164
 
     signal activated(int index)
 
@@ -52,6 +52,15 @@ Item {
                 opacity: root.enabled ? (present ? 1.0 : 0.72) : 0.55
                 scale: tileMouse.pressed && root.enabled ? 0.97 : (tileMouse.containsMouse && root.enabled ? 1.015 : 1.0)
 
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    visible: tile.selected
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Theme.withAlpha(Theme.accent, 0.10) }
+                        GradientStop { position: 0.55; color: "transparent" }
+                    }
+                }
                 Behavior on scale {
                     NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic }
                 }
@@ -113,8 +122,8 @@ Item {
 
                         Image {
                             anchors.centerIn: parent
-                            width: Math.min(parent.width, 128)
-                            height: Math.min(parent.height, 70)
+                            width: Math.min(parent.width, 152)
+                            height: Math.min(parent.height, 78)
                             source: Theme.productImage(tile.iconName)
                             fillMode: Image.PreserveAspectFit
                             smooth: true

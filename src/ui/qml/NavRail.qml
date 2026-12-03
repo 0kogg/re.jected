@@ -9,7 +9,7 @@ Rectangle {
     signal navigate(int index)
 
     implicitWidth: Theme.navRailWidth
-    color: Theme.surface
+    color: Theme.chrome
 
     readonly property var items: [
         { icon: "capture", label: "Capture" },
@@ -44,29 +44,6 @@ Rectangle {
                 active: root.currentIndex === index
                 onClicked: root.navigate(index)
             }
-        }
-    }
-
-    Column {
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 8
-
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 24
-            height: 1
-            color: Theme.borderSoft
-        }
-
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "v1.0"
-            color: Theme.textFaint
-            font.family: Theme.fontMono
-            font.pixelSize: 9
-            font.letterSpacing: 0.4
         }
     }
 }

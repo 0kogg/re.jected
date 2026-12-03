@@ -249,35 +249,88 @@ QVideoFrame videoForPreview(const VideoFrame &source, int scaleFactor)
         case PixelFormat::YUY2: {
             const size_t macroCols = outWidth / 2;
             const size_t step = static_cast<size_t>(scale);
+            const unsigned shift = step == 2 ? 2U : 4U;
+            const unsigned round = 1U << (shift - 1U);
             ok = macroCols * 4 <= dstStride0;
             for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *srcRow = srcData + (oy * step) * stride;
+                const auto *rowBase = srcData + (oy * step) * stride;
                 auto *dstRow = dst0 + oy * dstStride0;
-                for (size_t ox = 0; ox < macroCols; ++ox)
-                    std::memcpy(dstRow + ox * 4, srcRow + ox * step * 4, 4);
+                if (step == 2) {
+                    for (size_t ox = 0; ox < macroCols; ++ox) {
+                        const auto *a0 = rowBase + ox * 8;
+                        const auto *a1 = a0 + stride;
+                        dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((a0[0] + a0[2] + a1[0] + a1[2] + 2) >> 2);
+                        dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((a0[1] + a0[5] + a1[1] + a1[5] + 2) >> 2);
+                        dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((a0[4] + a0[6] + a1[4] + a1[6] + 2) >> 2);
+                        dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((a0[3] + a0[7] + a1[3] + a1[7] + 2) >> 2);
+                    }
+                } else {
+                    for (size_t ox = 0; ox < macroCols; ++ox) {
+                        unsigned y0 = 0, y1 = 0, u = 0, v = 0;
+                        const size_t baseOffset = ox * 16;
+                        for (size_t dy = 0; dy < 4; ++dy) {
+                            const auto *p = rowBase + dy * stride + baseOffset;
+                            y0 += p[0] + p[2] + p[4] + p[6];
+                            y1 += p[8] + p[10] + p[12] + p[14];
+                            u += p[1] + p[5] + p[9] + p[13];
+                            v += p[3] + p[7] + p[11] + p[15];
+                        }
+                        dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((y0 + round) >> shift);
+                        dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((u + round) >> shift);
+                        dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((y1 + round) >> shift);
+                        dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((v + round) >> shift);
+                    }
+                }
             }
             break;
         }
         case PixelFormat::BGRA:
         case PixelFormat::RGBA: {
             const size_t step = static_cast<size_t>(scale);
+            const unsigned area = static_cast<unsigned>(step * step);
+            const unsigned half = area / 2;
             ok = outWidth * 4 <= dstStride0;
             for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *srcRow = srcData + (oy * step) * stride;
+                const auto *rowBase = srcData + (oy * step) * stride;
                 auto *dstRow = dst0 + oy * dstStride0;
-                for (size_t ox = 0; ox < outWidth; ++ox)
-                    std::memcpy(dstRow + ox * 4, srcRow + ox * step * 4, 4);
+                for (size_t ox = 0; ox < outWidth; ++ox) {
+                    unsigned c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+                    const size_t xOff = ox * step * 4;
+                    for (size_t dy = 0; dy < step; ++dy) {
+                        const auto *p = rowBase + dy * stride + xOff;
+                        for (size_t dx = 0; dx < step; ++dx) {
+                            c0 += p[dx * 4 + 0];
+                            c1 += p[dx * 4 + 1];
+                            c2 += p[dx * 4 + 2];
+                            c3 += p[dx * 4 + 3];
+                        }
+                    }
+                    dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((c0 + half) / area);
+                    dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((c1 + half) / area);
+                    dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((c2 + half) / area);
+                    dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((c3 + half) / area);
+                }
             }
             break;
         }
         case PixelFormat::NV12: {
             const size_t step = static_cast<size_t>(scale);
+            const unsigned area = static_cast<unsigned>(step * step);
+            const unsigned half = area / 2;
             ok = outWidth <= dstStride0 && frame.planeCount() > 1;
             for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *srcRow = srcData + (oy * step) * stride;
+                const auto *rowBase = srcData + (oy * step) * stride;
                 auto *dstRow = dst0 + oy * dstStride0;
-                for (size_t ox = 0; ox < outWidth; ++ox)
-                    dstRow[ox] = srcRow[ox * step];
+                for (size_t ox = 0; ox < outWidth; ++ox) {
+                    unsigned sum = 0;
+                    const size_t xOff = ox * step;
+                    for (size_t dy = 0; dy < step; ++dy) {
+                        const auto *p = rowBase + dy * stride + xOff;
+                        for (size_t dx = 0; dx < step; ++dx)
+                            sum += p[dx];
+                    }
+                    dstRow[ox] = static_cast<std::uint8_t>((sum + half) / area);
+                }
             }
             auto *dst1 = frame.bits(1);
             const auto dstStride1 = static_cast<size_t>(frame.bytesPerLine(1));
@@ -288,11 +341,20 @@ QVideoFrame videoForPreview(const VideoFrame &source, int scaleFactor)
                 && outChromaRows <= dstSize1 / dstStride1;
             const auto *srcChroma = srcData + stride * height;
             for (size_t oy = 0; ok && oy < outChromaRows; ++oy) {
-                const auto *srcRow = srcChroma + (oy * step) * stride;
+                const auto *rowBase = srcChroma + (oy * step) * stride;
                 auto *dstRow = dst1 + oy * dstStride1;
                 for (size_t ox = 0; ox < outChromaPairs; ++ox) {
-                    dstRow[ox * 2] = srcRow[ox * step * 2];
-                    dstRow[ox * 2 + 1] = srcRow[ox * step * 2 + 1];
+                    unsigned u = 0, v = 0;
+                    const size_t xOff = ox * step * 2;
+                    for (size_t dy = 0; dy < step; ++dy) {
+                        const auto *p = rowBase + dy * stride + xOff;
+                        for (size_t dx = 0; dx < step; ++dx) {
+                            u += p[dx * 2 + 0];
+                            v += p[dx * 2 + 1];
+                        }
+                    }
+                    dstRow[ox * 2] = static_cast<std::uint8_t>((u + half) / area);
+                    dstRow[ox * 2 + 1] = static_cast<std::uint8_t>((v + half) / area);
                 }
             }
             break;

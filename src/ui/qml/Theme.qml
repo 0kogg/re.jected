@@ -17,12 +17,14 @@ QtObject {
     property bool animationsEnabled: true
 
     // ── Surfaces ────────────────────────────────────────────────────────────
-    readonly property color background: darkMode ? "#101114" : "#F5F6F8"
-    readonly property color surface: darkMode ? "#191A1F" : "#FFFFFF"
-    readonly property color surfaceElevated: darkMode ? "#23252C" : "#ECEFF3"
-    readonly property color surfaceSunken: darkMode ? "#0C0D10" : "#EEF1F5"
-    readonly property color border: darkMode ? "#2A2D36" : "#DCE0E7"
-    readonly property color borderSoft: darkMode ? "#23252C" : "#E7EAEF"
+    readonly property color background: darkMode ? "#090A0D" : "#F3F5F8"
+    readonly property color chrome: darkMode ? "#0D0F14" : "#FFFFFF"
+    readonly property color surface: darkMode ? "#12141B" : "#FFFFFF"
+    readonly property color surfaceElevated: darkMode ? "#1B1E28" : "#ECEFF4"
+    readonly property color surfaceSunken: darkMode ? "#0B0C10" : "#EAECEF"
+    readonly property color border: darkMode ? "#252936" : "#DCE0E7"
+    readonly property color borderSoft: darkMode ? "#191C26" : "#E7EAEF"
+    readonly property color highlight: darkMode ? "#12FFFFFF" : "#66FFFFFF"
 
     // ── Accent & state ──────────────────────────────────────────────────────
     readonly property color accent: "#FF4545"
@@ -49,8 +51,9 @@ QtObject {
     readonly property color scrim: "#B3000000"
 
     // ── Geometry ────────────────────────────────────────────────────────────
-    readonly property int radiusSm: 6
-    readonly property int radiusMd: 8
+    readonly property int radiusSm: 8
+    readonly property int radiusMd: 12
+    readonly property int radiusLg: 16
     readonly property int radiusPill: 999
 
     readonly property int spaceXs: 4
@@ -60,8 +63,8 @@ QtObject {
     readonly property int spaceXl: 24
     readonly property int space2xl: 32
 
-    readonly property int topBarHeight: 56
-    readonly property int navRailWidth: 76
+    readonly property int topBarHeight: 54
+    readonly property int navRailWidth: 68
     readonly property int controlHeight: 36
 
     // ── Typography ──────────────────────────────────────────────────────────

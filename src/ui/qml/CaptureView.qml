@@ -322,8 +322,14 @@ Item {
                 radius: Theme.radiusMd
                 color: Theme.previewBackground
                 clip: true
-                border.width: 1
-                border.color: root.live ? Theme.withAlpha(Theme.success, 0.22) : Theme.border
+                border.width: (root.controller && (root.controller.recording || root.controller.streaming)) ? 1.5 : 1
+                border.color: (root.controller && (root.controller.recording || root.controller.streaming))
+                    ? Theme.withAlpha(Theme.accent, 0.55)
+                    : (root.live ? Theme.withAlpha(Theme.success, 0.25) : Theme.border)
+
+                Behavior on border.color {
+                    ColorAnimation { duration: Theme.durationFast }
+                }
 
                 VideoOutput {
                     id: videoOutput
@@ -537,12 +543,32 @@ Item {
 
         Item { Layout.preferredHeight: root.fullscreen ? 0 : 14 }
 
-        // ── Actions ────────────────────────────────────────────────────────
-        RowLayout {
+        // ── Control dock ───────────────────────────────────────────────────
+        Rectangle {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 10
+            Layout.preferredWidth: controlDockRow.implicitWidth + 24
+            Layout.preferredHeight: 60
+            radius: Theme.radiusPill
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.border
 
-            IconButton {
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
+                height: 1
+                color: Theme.highlight
+            }
+
+            RowLayout {
+                id: controlDockRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                IconButton {
                 iconName: "camera"
                 tooltip: "Save screenshot"
                 size: 40
@@ -899,6 +925,7 @@ Item {
                 tooltip: root.fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen preview"
                 size: 38
                 onClicked: if (root.controller) root.controller.toggleFullscreen()
+            }
             }
         }
 

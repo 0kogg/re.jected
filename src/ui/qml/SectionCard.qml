@@ -20,6 +20,16 @@ Rectangle {
     border.width: 1
     border.color: borderColor
 
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: root.radius
+        anchors.rightMargin: root.radius
+        height: 1
+        color: Theme.highlight
+    }
+
     ColumnLayout {
         id: layout
         anchors.fill: parent
