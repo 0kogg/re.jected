@@ -1,6 +1,10 @@
-# RE:jected — Overhaul TODO (Streaming Center Inspired Dual-Mode Architecture)
+# RE:jected — Clean-Slate UI Overhaul TODO (Streaming Center Dual-Mode)
 
-**Decision (2026-12-03):** Ditch the current 6-tab utility UI layout and do a ground-up **AVerMedia Streaming Center**-inspired overhaul ([reference](https://www.avermedia.com/product-detail/StreamingCenter)), pairing fast plug-and-play capture with a true broadcast/recording studio — with zero Chromium bloat, zero accounts, zero telemetry, and zero AT88SC fuse risk.
+**Hard Decision (2026-12-03):** **Ditch and delete the current 6-tab TopBar + NavRail utility UI (`src/ui/qml/`) completely — NO incremental patching onto the old shell.** Build a clean-slate **AVerMedia Streaming Center**-inspired UI ([reference](https://www.avermedia.com/product-detail/StreamingCenter)) from scratch in Qt 6 / QML (keeping C++ core/backends/recorder/virtualcam and migrating/expanding `AppController` domain bridges cleanly), with zero Chromium bloat, zero accounts, zero telemetry, and zero AT88SC fuse risk.
+
+### Legacy UI To Retire Completely
+- [ ] Replace `Main.qml`, `TopBar.qml`, `NavRail.qml`, and the 6-tab page router (`Capture` / `Recordings` / `Devices` / `Diagnostics` / `Settings` / `About`) rather than preserving the old layout shell.
+- [ ] Promote the new **2-Mode Workspace + Collapsible Function Bar + Overlay Drawers/Modals** (Settings, Device Compatibility/Diagnostics, Recordings Library, About live in sleek drawers/modals or workspace docks — NOT a clunky 6-tab settings app).
 
 ---
 
