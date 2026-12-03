@@ -18,9 +18,11 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
+#include <thread>
 #endif
 
 namespace rejected::recording {
@@ -294,6 +296,30 @@ int convertFrame(SwsContext& scaler, const core::VideoFrame& source, AVFrame& pa
                      destination.data, destination.linesize);
 }
 
+ScalerPtr makeThreadedScaler(int srcW, int srcH, AVPixelFormat srcFmt,
+                             int dstW, int dstH, AVPixelFormat dstFmt, int flags) {
+    SwsContext* ctx = sws_alloc_context();
+    if (!ctx) {
+        return {nullptr, sws_freeContext};
+    }
+    const unsigned hwThreads = std::thread::hardware_concurrency();
+    const int threads = static_cast<int>(std::clamp(hwThreads ? hwThreads : 4U, 2U, 4U));
+    av_opt_set_int(ctx, "srcw", srcW, 0);
+    av_opt_set_int(ctx, "srch", srcH, 0);
+    av_opt_set_int(ctx, "src_format", static_cast<int>(srcFmt), 0);
+    av_opt_set_int(ctx, "dstw", dstW, 0);
+    av_opt_set_int(ctx, "dsth", dstH, 0);
+    av_opt_set_int(ctx, "dst_format", static_cast<int>(dstFmt), 0);
+    av_opt_set_int(ctx, "sws_flags", flags, 0);
+    av_opt_set_int(ctx, "threads", threads, 0);
+    if (sws_init_context(ctx, nullptr, nullptr) < 0) {
+        sws_freeContext(ctx);
+        return {sws_getContext(srcW, srcH, srcFmt, dstW, dstH, dstFmt, flags, nullptr, nullptr, nullptr),
+                sws_freeContext};
+    }
+    return {ctx, sws_freeContext};
+}
+
 int setVaapiFrames(AVCodecContext& context) {
     AVBufferRef* reference = nullptr;
     int result = av_hwdevice_ctx_create(&reference, AV_HWDEVICE_TYPE_VAAPI, nullptr, nullptr, 0);
@@ -384,6 +410,14 @@ CodecPtr openVideoEncoder(const RecordingOptions& options, bool globalHeader, st
         if (name == "libx264" || name == "libx265") {
             av_dict_set(&parameters.values, "preset", "veryfast", 0);
             av_dict_set(&parameters.values, "tune", "zerolatency", 0);
+        } else if (name == "h264_vaapi" || name == "hevc_vaapi") {
+            av_dict_set(&parameters.values, "async_depth", "4", 0);
+        } else if (name == "h264_nvenc" || name == "hevc_nvenc") {
+            av_dict_set(&parameters.values, "preset", "p4", 0);
+            av_dict_set(&parameters.values, "tune", "ll", 0);
+        } else if (name == "h264_qsv" || name == "hevc_qsv") {
+            av_dict_set(&parameters.values, "preset", "veryfast", 0);
+            av_dict_set(&parameters.values, "async_depth", "4", 0);
         }
         if (context->pix_fmt == AV_PIX_FMT_VAAPI) {
             const int result = setVaapiFrames(*context);
@@ -789,9 +823,8 @@ bool Recorder::start(const RecordingOptions& options) {
     if (result < 0) {
         return fail(&lastError_, ffmpegError("Could not set up the video stream", result));
     }
-    state->scaler.reset(sws_getContext(options.width, options.height, pixelFormat,
-        options.width, options.height, encoderFormat,
-        SWS_BILINEAR, nullptr, nullptr, nullptr));
+    state->scaler = makeThreadedScaler(options.width, options.height, pixelFormat,
+        options.width, options.height, encoderFormat, SWS_FAST_BILINEAR);
     if (!state->scaler) {
         return fail(&lastError_, "Could not initialize the video pixel format converter.");
     }
@@ -823,7 +856,6 @@ bool Recorder::start(const RecordingOptions& options) {
         }
     } else {
         if (options.container == Container::MKV && options.crashResistantMatroska) {
-            state->output->flags |= AVFMT_FLAG_FLUSH_PACKETS;
             state->output->max_interleave_delta = 1'000'000;
             av_dict_set(&muxOptions.values, "cluster_time_limit", "1000", 0);
             av_dict_set(&muxOptions.values, "cluster_size_limit", "1048576", 0);
@@ -1130,16 +1162,13 @@ bool PreviewScaler::scaleToBgra(const core::VideoFrame& source, int dstWidth, in
     if (!impl_->scaler || impl_->cachedSrcW != source.width || impl_->cachedSrcH != source.height
         || impl_->cachedSrcFmt != inputFormat || impl_->cachedDstW != dstWidth
         || impl_->cachedDstH != dstHeight) {
-        SwsContext* ctx = sws_getCachedContext(
-            impl_->scaler.get(), source.width, source.height, inputFormat,
-            dstWidth, dstHeight, AV_PIX_FMT_BGRA, flags, nullptr, nullptr, nullptr);
+        ScalerPtr ctx = makeThreadedScaler(
+            source.width, source.height, inputFormat,
+            dstWidth, dstHeight, AV_PIX_FMT_BGRA, flags);
         if (!ctx) {
             return false;
         }
-        if (ctx != impl_->scaler.get()) {
-            impl_->scaler.release();
-            impl_->scaler.reset(ctx);
-        }
+        impl_->scaler = std::move(ctx);
         const int* coeffs = sws_getCoefficients(source.height >= 720 ? SWS_CS_ITU709 : SWS_CS_ITU601);
         sws_setColorspaceDetails(impl_->scaler.get(), coeffs, 0, coeffs, 1, 0, 1 << 16, 1 << 16);
 

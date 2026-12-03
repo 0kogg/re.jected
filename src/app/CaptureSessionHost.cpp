@@ -191,7 +191,9 @@ bool isCv710(const DeviceDescriptor &device)
 
 } // namespace
 
-QVideoFrame CaptureSessionHost::videoForPreview(const VideoFrame &source)
+QVideoFrame CaptureSessionHost::videoForPreview(const VideoFrame &source,
+                                                const QString &scaleMode,
+                                                const QSize &viewportSize)
 {
     if (source.width <= 0 || source.height <= 0 || source.stride <= 0)
         return {};
@@ -234,8 +236,7 @@ QVideoFrame CaptureSessionHost::videoForPreview(const VideoFrame &source)
     }
 
     const QSize target = resolvePreviewTarget(source.width, source.height,
-                                              m_controller->previewScale(),
-                                              m_controller->previewTargetSize());
+                                              scaleMode, viewportSize);
     if (target.width() < source.width || target.height() < source.height) {
         QVideoFrame scaledFrame(Format(target, Format::Format_BGRA8888));
         if (scaledFrame.map(QVideoFrame::WriteOnly)) {
@@ -268,6 +269,8 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     : m_controller(&controller)
     , m_backendContext(new QObject)
     , m_rhiName(std::move(rhiName))
+    , m_previewScalePref(controller.previewScale())
+    , m_previewTargetPref(controller.previewTargetSize())
 {
     rejected::backends::registerBackends(m_registry);
     m_backendContext->moveToThread(&m_backendThread);
@@ -312,21 +315,35 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
         }
     });
     connect(&controller, &AppController::previewScaleChanged, this, [this] {
+        QString mode;
+        QSize viewport;
+        {
+            QMutexLocker lock(&m_previewPrefMutex);
+            m_previewScalePref = m_controller->previewScale();
+            m_previewTargetPref = m_controller->previewTargetSize();
+            mode = m_previewScalePref;
+            viewport = m_previewTargetPref;
+        }
         if (m_lastFrame && m_diagnostics.signalState == SignalState::Locked) {
-            auto video = videoForPreview(*m_lastFrame);
+            auto video = videoForPreview(*m_lastFrame, mode, viewport);
             if (video.isValid())
                 m_controller->pushVideoFrame(video);
         }
         publishDiagnostics();
+    });
+    connect(&controller, &AppController::previewTargetSizeChanged, this, [this] {
+        QMutexLocker lock(&m_previewPrefMutex);
+        m_previewTargetPref = m_controller->previewTargetSize();
     });
     connect(&controller, &AppController::hardwareAccelChanged, this, &CaptureSessionHost::publishDiagnostics);
     connect(&controller, &AppController::remuxRequested, this, &CaptureSessionHost::remuxRecording);
     connect(&controller, &AppController::audioMutedChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::monitorVolumeChanged, this, &CaptureSessionHost::updateMonitorVolume);
 
+    m_previewWorker = std::jthread([this](std::stop_token stop) { runPreviewWorker(stop); });
     connect(&m_previewTimer, &QTimer::timeout, this, &CaptureSessionHost::pumpPreview);
     m_previewTimer.setTimerType(Qt::PreciseTimer);
-    m_previewTimer.start(12);
+    m_previewTimer.start(16);
     connect(&m_diagnosticsTimer, &QTimer::timeout, this, [this] { refreshDiagnostics(); });
     m_diagnosticsTimer.start(500);
     controller.attachCaptureEngine(&m_engine);
@@ -337,8 +354,13 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
 
 CaptureSessionHost::~CaptureSessionHost()
 {
+    m_previewActive.store(false, std::memory_order_release);
     m_previewTimer.stop();
     m_diagnosticsTimer.stop();
+    if (m_previewWorker.joinable()) {
+        m_previewWorker.request_stop();
+        m_previewWorker.join();
+    }
     if (m_recordingThread) {
         m_recordingThread->requestInterruption();
         m_recordingThread->wait();
@@ -586,6 +608,7 @@ void CaptureSessionHost::openSelectedDevice()
         return;
 
     const auto selected = m_devices.at(m_selectedIndex);
+    m_previewActive.store(false, std::memory_order_release);
     m_captureBusy = true;
     m_captureFailed = false;
     m_diagnostics = {};
@@ -648,6 +671,7 @@ void CaptureSessionHost::stopCapture()
         return;
     }
 
+    m_previewActive.store(false, std::memory_order_release);
     m_captureBusy = true;
     m_captureFailed = false;
     clearPreview();
@@ -665,6 +689,7 @@ void CaptureSessionHost::stopCapture()
 
 void CaptureSessionHost::clearPreview()
 {
+    m_needLastFrame.store(true, std::memory_order_release);
     m_lastFrame.reset();
     m_audioSink.reset();
     m_audioOutput = nullptr;
@@ -674,9 +699,64 @@ void CaptureSessionHost::clearPreview()
     m_controller->pushAudioLevels(-96.0, -96.0);
 }
 
+void CaptureSessionHost::runPreviewWorker(std::stop_token stop)
+{
+    int lastW = 0;
+    int lastH = 0;
+    PixelFormat lastFmt = PixelFormat::Unknown;
+
+    while (!stop.stop_requested()) {
+        if (!m_previewActive.load(std::memory_order_acquire)
+            || m_engine.signalState() != SignalState::Locked) {
+            std::this_thread::sleep_for(10ms);
+            continue;
+        }
+
+        CaptureEngine::VideoFramePtr newest;
+        for (int i = 0; i < 8; ++i) {
+            auto frame = m_engine.tryPopPreviewFrame();
+            if (!frame)
+                break;
+            newest = std::move(frame);
+        }
+        if (!newest) {
+            std::this_thread::sleep_for(3ms);
+            continue;
+        }
+
+        QString mode;
+        QSize viewport;
+        {
+            QMutexLocker lock(&m_previewPrefMutex);
+            mode = m_previewScalePref;
+            viewport = m_previewTargetPref;
+        }
+        auto video = videoForPreview(*newest, mode, viewport);
+        if (!video.isValid() || !m_previewActive.load(std::memory_order_acquire))
+            continue;
+
+        m_controller->pushVideoFrame(video);
+        const bool needNotify = m_needLastFrame.exchange(false, std::memory_order_acq_rel)
+            || newest->width != lastW || newest->height != lastH || newest->format != lastFmt;
+        if (needNotify) {
+            lastW = newest->width;
+            lastH = newest->height;
+            lastFmt = newest->format;
+            QMetaObject::invokeMethod(this, [this, newest = std::move(newest)]() mutable {
+                if (m_captureBusy || !m_engine.isRunning())
+                    return;
+                m_lastFrame = std::move(newest);
+                publishDiagnostics();
+            }, Qt::QueuedConnection);
+        }
+    }
+}
+
 void CaptureSessionHost::pumpPreview()
 {
-    if (m_captureBusy || !m_engine.isRunning())
+    const bool active = !m_captureBusy && m_engine.isRunning();
+    m_previewActive.store(active, std::memory_order_release);
+    if (!active)
         return;
 
     const auto state = m_engine.signalState();
@@ -690,26 +770,7 @@ void CaptureSessionHost::pumpPreview()
         publishDiagnostics();
     }
 
-    CaptureEngine::VideoFramePtr newest;
-    for (int i = 0; i < 3; ++i) {
-        auto frame = m_engine.tryPopPreviewFrame();
-        if (!frame)
-            break;
-        newest = std::move(frame);
-    }
-    if (newest && state == SignalState::Locked) {
-        auto video = videoForPreview(*newest);
-        if (video.isValid()) {
-            const bool changed = !m_lastFrame || newest->width != m_lastFrame->width
-                || newest->height != m_lastFrame->height || newest->format != m_lastFrame->format;
-            m_lastFrame = std::move(newest);
-            m_controller->pushVideoFrame(video);
-            if (changed)
-                publishDiagnostics();
-        }
-    }
-
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < 32; ++i) {
         const auto chunk = m_engine.tryPopPreviewAudio();
         if (!chunk)
             break;

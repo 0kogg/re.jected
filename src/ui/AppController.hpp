@@ -324,6 +324,7 @@ signals:
     void animationsEnabledChanged();
     void releaseChannelChanged();
     void previewScaleChanged();
+    void previewTargetSizeChanged();
     void cv710TransportChanged();
     void hardwareAccelChanged();
     void recordingContainerChanged();

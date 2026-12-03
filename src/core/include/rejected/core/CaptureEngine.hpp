@@ -18,12 +18,12 @@ public:
     using AudioChunkPtr = std::shared_ptr<const AudioChunk>;
 
     struct QueueCapacities {
-        std::size_t previewVideo{3};
-        std::size_t previewAudio{16};
-        std::size_t recordingVideo{16};
-        std::size_t recordingAudio{64};
-        std::size_t streamingVideo{16};
-        std::size_t streamingAudio{64};
+        std::size_t previewVideo{8};
+        std::size_t previewAudio{32};
+        std::size_t recordingVideo{64};
+        std::size_t recordingAudio{256};
+        std::size_t streamingVideo{64};
+        std::size_t streamingAudio{256};
     };
 
     CaptureEngine();

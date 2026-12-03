@@ -1239,6 +1239,7 @@ void AppController::setPreviewTargetSize(int width, int height)
     if (m_previewTargetSize == clamped)
         return;
     m_previewTargetSize = clamped;
+    emit previewTargetSizeChanged();
 }
 
 void AppController::setCv710Transport(const QString &mode)

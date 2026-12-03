@@ -4,15 +4,19 @@
 #include "rejected/core/DeviceRegistry.hpp"
 #include "rejected/recording/Recorder.hpp"
 
+#include <QMutex>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 #include <QStringList>
 #include <QThread>
 #include <QTimer>
 #include <QVideoFrame>
 
+#include <atomic>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 class AppController;
@@ -39,7 +43,10 @@ private:
     void openSelectedDevice();
     void stopCapture();
     void clearPreview();
-    QVideoFrame videoForPreview(const rejected::core::VideoFrame &source);
+    QVideoFrame videoForPreview(const rejected::core::VideoFrame &source,
+                                const QString &scaleMode,
+                                const QSize &viewportSize);
+    void runPreviewWorker(std::stop_token stop);
     void pumpPreview();
     void monitorAudio(const rejected::core::AudioChunk &chunk);
     void updateMonitorVolume();
@@ -82,6 +89,12 @@ private:
     QStringList m_slotTags;
     QString m_rhiName{QStringLiteral("GPU")};
     QStringList m_hwEncoders;
+    QMutex m_previewPrefMutex;
+    QString m_previewScalePref{QStringLiteral("Fit")};
+    QSize m_previewTargetPref;
+    std::atomic<bool> m_previewActive{};
+    std::atomic<bool> m_needLastFrame{true};
+    std::jthread m_previewWorker;
     rejected::core::CaptureEngine::VideoFramePtr m_lastFrame;
     rejected::core::DiagnosticsSnapshot m_diagnostics;
     int m_selectedIndex{-1};
