@@ -634,6 +634,21 @@ void CaptureSessionHost::openSelectedDevice()
                 stopCapture();
                 return;
             }
+            if (started) {
+#ifdef Q_OS_WIN
+                if (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size()
+                    && m_devices[m_selectedIndex].backendId == "avermedia-lgx") {
+                    m_controller->setWindowsDriverStatus(QStringLiteral("WinUSB active"));
+                }
+#endif
+            } else {
+#ifdef Q_OS_WIN
+                if (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size()
+                    && m_devices[m_selectedIndex].backendId == "avermedia-lgx") {
+                    m_controller->setWindowsDriverStatus(QStringLiteral("WinUSB setup required"));
+                }
+#endif
+            }
             if (!started && std::exchange(m_autoSelectFallback, false)) {
                 if (static_cast<size_t>(m_selectedIndex) < m_fallbacks.size()
                     && m_fallbacks[m_selectedIndex].has_value()
@@ -928,32 +943,42 @@ void CaptureSessionHost::installWindowsDriver()
 {
 #ifdef Q_OS_WIN
     const QString appDir = QCoreApplication::applicationDirPath();
-    const QStringList candidates = {
-        appDir + QStringLiteral("/drivers/rejected-winusb.inf"),
-        appDir + QStringLiteral("/rejected-winusb.inf"),
-    };
-    QString infPath;
-    for (const QString &candidate : candidates) {
-        if (QFileInfo::exists(candidate)) {
-            infPath = QDir::toNativeSeparators(candidate);
-            break;
+    const QString wdiTool = appDir + QStringLiteral("/drivers/wdi-simple.exe");
+    QString exeFile = QStringLiteral("pnputil.exe");
+    QString params;
+
+    if (QFileInfo::exists(wdiTool)) {
+        exeFile = QDir::toNativeSeparators(wdiTool);
+        params = QStringLiteral("--vid 0x07ca --pid 0x0710 --type 0 --name \"AVerMedia ExtremeCap U3 (RE:jected WinUSB)\"");
+    } else {
+        const QStringList candidates = {
+            appDir + QStringLiteral("/drivers/rejected-winusb.inf"),
+            appDir + QStringLiteral("/rejected-winusb.inf"),
+        };
+        QString infPath;
+        for (const QString &candidate : candidates) {
+            if (QFileInfo::exists(candidate)) {
+                infPath = QDir::toNativeSeparators(candidate);
+                break;
+            }
         }
-    }
-    if (infPath.isEmpty()) {
-        m_controller->setWindowsDriverStatus(QStringLiteral("INF missing next to app"));
-        emit m_controller->messageRequested(
-            QStringLiteral("rejected-winusb.inf not found in install folder."),
-            QStringLiteral("error"));
-        return;
+        if (infPath.isEmpty()) {
+            m_controller->setWindowsDriverStatus(QStringLiteral("INF missing next to app"));
+            emit m_controller->messageRequested(
+                QStringLiteral("rejected-winusb.inf not found in install folder."),
+                QStringLiteral("error"));
+            return;
+        }
+        params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
     }
 
-    const QString params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
+    const std::wstring wExe = exeFile.toStdWString();
     const std::wstring wParams = params.toStdWString();
     SHELLEXECUTEINFOW sei{};
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.lpVerb = L"runas";
-    sei.lpFile = L"pnputil.exe";
+    sei.lpFile = wExe.c_str();
     sei.lpParameters = wParams.c_str();
     sei.nShow = SW_HIDE;
     if (!ShellExecuteExW(&sei) || !sei.hProcess) {
@@ -965,7 +990,7 @@ void CaptureSessionHost::installWindowsDriver()
     }
 
     m_controller->setWindowsDriverStatus(QStringLiteral("Installing WinUSB driver…"));
-    QMetaObject::invokeMethod(m_backendContext, [this, proc = sei.hProcess] {
+    auto *waitThread = QThread::create([this, proc = sei.hProcess] {
         WaitForSingleObject(proc, INFINITE);
         DWORD exitCode = 1;
         GetExitCodeProcess(proc, &exitCode);
@@ -979,13 +1004,15 @@ void CaptureSessionHost::installWindowsDriver()
                 refreshDevices(true);
             } else {
                 m_controller->setWindowsDriverStatus(
-                    QStringLiteral("pnputil failed (code %1)").arg(exitCode));
+                    QStringLiteral("Install failed (code %1) — try Zadig if blocked").arg(exitCode));
                 emit m_controller->messageRequested(
-                    QStringLiteral("WinUSB install failed (code %1).").arg(exitCode),
+                    QStringLiteral("WinUSB install returned code %1 (use Zadig -> WinUSB if unsigned INF blocked).").arg(exitCode),
                     QStringLiteral("error"));
             }
         }, Qt::QueuedConnection);
-    }, Qt::QueuedConnection);
+    });
+    connect(waitThread, &QThread::finished, waitThread, &QObject::deleteLater);
+    waitThread->start();
 #else
     emit m_controller->messageRequested(
         QStringLiteral("WinUSB installer is only needed on Windows."),

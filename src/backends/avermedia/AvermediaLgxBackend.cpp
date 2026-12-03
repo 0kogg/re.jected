@@ -509,16 +509,36 @@ struct AvermediaLgxBackend::Impl {
 
     bool openDevice(libusb_device* device)
     {
-        if (libusb_open(device, &handle) != LIBUSB_SUCCESS)
+        lastOpenError = libusb_open(device, &handle);
+        if (lastOpenError != LIBUSB_SUCCESS)
             return false;
 #ifdef __linux__
         libusb_set_auto_detach_kernel_driver(handle, 1);
 #endif
         int configuration{};
-        if (libusb_get_configuration(handle, &configuration) != LIBUSB_SUCCESS ||
-            (configuration != 1 && libusb_set_configuration(handle, 1) != LIBUSB_SUCCESS))
+        const int cfgRc = libusb_get_configuration(handle, &configuration);
+        if (cfgRc != LIBUSB_SUCCESS) {
+            lastOpenError = cfgRc;
             return false;
-        claimed = libusb_claim_interface(handle, 0) == LIBUSB_SUCCESS;
+        }
+        if (configuration != 1) {
+            const int setRc = libusb_set_configuration(handle, 1);
+#ifdef _WIN32
+            if (setRc != LIBUSB_SUCCESS && setRc != LIBUSB_ERROR_NOT_SUPPORTED) {
+                lastOpenError = setRc;
+                return false;
+            }
+#else
+            if (setRc != LIBUSB_SUCCESS) {
+                lastOpenError = setRc;
+                return false;
+            }
+#endif
+        }
+        const int claimRc = libusb_claim_interface(handle, 0);
+        claimed = (claimRc == LIBUSB_SUCCESS);
+        if (!claimed)
+            lastOpenError = claimRc;
         return claimed;
     }
 
@@ -570,6 +590,7 @@ struct AvermediaLgxBackend::Impl {
     libusb_device_handle* handle{};
     const avermedia::ModelInfo* model{};
     bool claimed{};
+    int lastOpenError{LIBUSB_SUCCESS};
     mutable std::mutex lifecycleMutex;
     std::mutex controlMutex;
     std::mutex transferMutex;
@@ -663,8 +684,21 @@ bool AvermediaLgxBackend::open(const std::string& target)
         }
         report(SignalState::Initializing, "Initializing AVerMedia capture");
         if (!impl_->openDevice(device) || !impl_->runBootstrap(*bootstrap)) {
+            const int usbErr = impl_->lastOpenError;
             impl_->closeDevice();
-            report(SignalState::Disconnected, "Could not claim the AVerMedia USB interface or complete its audited bootstrap");
+            std::string reason = "Could not claim the AVerMedia USB interface or complete its audited bootstrap";
+            if (usbErr == LIBUSB_ERROR_NOT_SUPPORTED) {
+#ifdef _WIN32
+                reason = "WinUSB driver not bound — open Devices and click Install WinUSB driver";
+#else
+                reason = "Unsupported USB driver binding for AVerMedia device";
+#endif
+            } else if (usbErr == LIBUSB_ERROR_ACCESS) {
+                reason = "USB permission denied — close other capture apps or run driver/udev setup";
+            } else if (usbErr == LIBUSB_ERROR_BUSY) {
+                reason = "AVerMedia USB device is busy in another application";
+            }
+            report(SignalState::Disconnected, std::move(reason));
             return false;
         }
         impl_->model = avermedia::verifiedModel(desc.idVendor, desc.idProduct, desc.bcdDevice);
