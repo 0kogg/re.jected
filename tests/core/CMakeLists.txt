@@ -1,4 +1,8 @@
 add_executable(rejected_core_tests CoreTests.cpp)
 target_compile_features(rejected_core_tests PRIVATE cxx_std_20)
 target_link_libraries(rejected_core_tests PRIVATE rejected_core)
+if(TARGET rejected_virtualcam)
+    target_link_libraries(rejected_core_tests PRIVATE rejected_virtualcam)
+    target_compile_definitions(rejected_core_tests PRIVATE REJECTED_HAS_VIRTUALCAM)
+endif()
 add_test(NAME rejected_core_tests COMMAND rejected_core_tests)

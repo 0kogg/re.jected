@@ -41,12 +41,14 @@ public:
     // Enable consumer queues when ready. Disabling discards queued items.
     void setRecordingEnabled(bool enabled);
     void setStreamingEnabled(bool enabled);
+    void setVirtualCamEnabled(bool enabled);
     VideoFramePtr tryPopPreviewFrame();
     AudioChunkPtr tryPopPreviewAudio();
     VideoFramePtr tryPopRecordingFrame();
     AudioChunkPtr tryPopRecordingAudio();
     VideoFramePtr tryPopStreamingFrame();
     AudioChunkPtr tryPopStreamingAudio();
+    VideoFramePtr tryTakeVirtualCamFrame();
 
     AudioLevels audioLevels() const noexcept;
     DeviceCapabilities capabilities() const;
@@ -87,6 +89,9 @@ private:
     BoundedRingBuffer<AudioChunkPtr> previewAudio_;
     ConsumerQueues recording_;
     ConsumerQueues streaming_;
+    std::mutex virtualCamMutex_;
+    VideoFramePtr virtualCamLatest_;
+    std::atomic<bool> virtualCamEnabled_{};
     std::atomic<bool> running_{};
     std::atomic<SignalState> signal_{SignalState::Disconnected};
     std::atomic<float> leftDbfs_{-96.0F};

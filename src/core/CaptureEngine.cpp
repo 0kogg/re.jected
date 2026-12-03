@@ -130,6 +130,10 @@ void CaptureEngine::stopLocked() {
     if (running_.exchange(false, std::memory_order_acq_rel)) {
         backend_->stop();
     }
+    {
+        const std::scoped_lock lock(virtualCamMutex_);
+        virtualCamLatest_.reset();
+    }
     leftDbfs_.store(silenceDbfs, std::memory_order_relaxed);
     rightDbfs_.store(silenceDbfs, std::memory_order_relaxed);
 }
@@ -204,6 +208,14 @@ void CaptureEngine::setStreamingEnabled(bool enabled) {
                        streaming_.video, streaming_.audio);
 }
 
+void CaptureEngine::setVirtualCamEnabled(bool enabled) {
+    virtualCamEnabled_.store(enabled, std::memory_order_release);
+    if (!enabled) {
+        const std::scoped_lock lock(virtualCamMutex_);
+        virtualCamLatest_.reset();
+    }
+}
+
 CaptureEngine::VideoFramePtr CaptureEngine::tryPopPreviewFrame() {
     auto frame = previewVideo_.tryPop();
     return frame ? std::move(*frame) : nullptr;
@@ -230,6 +242,11 @@ CaptureEngine::AudioChunkPtr CaptureEngine::tryPopStreamingAudio() {
     return tryPopConsumerItem(streaming_.audio, streaming_.generation);
 }
 
+CaptureEngine::VideoFramePtr CaptureEngine::tryTakeVirtualCamFrame() {
+    const std::scoped_lock lock(virtualCamMutex_);
+    return std::exchange(virtualCamLatest_, nullptr);
+}
+
 void CaptureEngine::resetSession() {
     {
         const std::scoped_lock lock(recording_.mutex);
@@ -249,6 +266,10 @@ void CaptureEngine::resetSession() {
     previewAudio_.clear();
     previewVideo_.resetStatistics();
     previewAudio_.resetStatistics();
+    {
+        const std::scoped_lock lock(virtualCamMutex_);
+        virtualCamLatest_.reset();
+    }
     leftDbfs_.store(silenceDbfs, std::memory_order_relaxed);
     rightDbfs_.store(silenceDbfs, std::memory_order_relaxed);
     audioSampleRate_.store(0, std::memory_order_relaxed);
@@ -271,6 +292,10 @@ void CaptureEngine::onVideo(VideoFrame frame) {
 
     auto value = std::make_shared<const VideoFrame>(std::move(frame));
     previewVideo_.tryPush(value);
+    if (virtualCamEnabled_.load(std::memory_order_acquire)) {
+        const std::scoped_lock lock(virtualCamMutex_);
+        virtualCamLatest_ = value;
+    }
     if (recGen & 1U) {
         recording_.video.tryPush({recGen, value});
     }

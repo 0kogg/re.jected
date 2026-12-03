@@ -84,9 +84,17 @@ jobs:
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             "-DPKG_CONFIG_EXECUTABLE=$env:PKG_CONFIG_EXECUTABLE" `
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DVCPKG_TARGET_TRIPLET=x64-windows `
-            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON
+            -DBUILD_TESTING=ON -DREJECTED_BUILD_UI=ON -DREJECTED_BUILD_VIRTUALCAM=ON `
+            -DREJECTED_REQUIRE_NATIVE_DEPS=ON
       - name: Build
-        run: cmake --build build --config Release
+        run: cmake --build build --config Release --target rejected rejected_vcam rejected_core_tests rejected_backend_tests
+      - name: Build x86 DirectShow filter
+        shell: pwsh
+        run: |
+          cmake -S . -B build-x86 -G "Visual Studio 17 2022" -A Win32 `
+            -DBUILD_TESTING=OFF -DREJECTED_BUILD_BACKENDS=OFF -DREJECTED_BUILD_RECORDING=OFF `
+            -DREJECTED_BUILD_UI=OFF -DREJECTED_BUILD_VIRTUALCAM=ON
+          cmake --build build-x86 --config Release --target rejected_vcam
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Stage portable package
@@ -94,9 +102,16 @@ jobs:
         run: |
           cmake --install build --config Release --prefix stage
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --install build-x86 --config Release --prefix stage-x86
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force stage/bin/x86 | Out-Null
+          Copy-Item stage-x86/bin/rejected_vcam.dll stage/bin/x86/rejected_vcam.dll
           windeployqt --release --qmldir src/ui/qml stage/bin/rejected.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll" stage/bin/
+          foreach ($req in @("stage/bin/rejected.exe", "stage/bin/rejected_vcam.dll", "stage/bin/x86/rejected_vcam.dll", "stage/bin/drivers/rejected-winusb.inf")) {
+            if (-not (Test-Path $req)) { throw "Missing required staged artifact: $req" }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: REjected-windows-x64

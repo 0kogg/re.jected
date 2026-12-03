@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <thread>
 #include <utility>
@@ -297,6 +298,16 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     connect(&controller, &AppController::authCounterReadRequested, this, &CaptureSessionHost::readAuthCounters);
     connect(&controller, &AppController::windowsDriverInstallRequested,
             this, &CaptureSessionHost::installWindowsDriver);
+    connect(&controller, &AppController::virtualCamInstallRequested,
+            this, &CaptureSessionHost::installVirtualCamera);
+    connect(&controller, &AppController::virtualCamUninstallRequested,
+            this, &CaptureSessionHost::uninstallVirtualCamera);
+    connect(&controller, &AppController::virtualCamEnabledChanged, this, [this] {
+        const bool enabled = m_controller && m_controller->virtualCamEnabled();
+        m_virtualCamActive.store(enabled, std::memory_order_release);
+        m_engine.setVirtualCamEnabled(enabled);
+        refreshVirtualCamStatus();
+    });
     connect(&controller, &AppController::cv710TransportChanged, this, [this] {
         const std::string prevBackend =
             (m_selectedIndex >= 0 && static_cast<size_t>(m_selectedIndex) < m_devices.size())
@@ -343,7 +354,12 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     connect(&controller, &AppController::audioMutedChanged, this, &CaptureSessionHost::updateMonitorVolume);
     connect(&controller, &AppController::monitorVolumeChanged, this, &CaptureSessionHost::updateMonitorVolume);
 
+    const bool vcamEnabled = controller.virtualCamEnabled();
+    m_virtualCamActive.store(vcamEnabled, std::memory_order_release);
+    m_engine.setVirtualCamEnabled(vcamEnabled);
+
     m_previewWorker = std::jthread([this](std::stop_token stop) { runPreviewWorker(stop); });
+    m_virtualCamWorker = std::jthread([this](std::stop_token stop) { runVirtualCamWorker(stop); });
     connect(&m_previewTimer, &QTimer::timeout, this, &CaptureSessionHost::pumpPreview);
     m_previewTimer.setTimerType(Qt::PreciseTimer);
     m_previewTimer.start(16);
@@ -352,17 +368,27 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     controller.attachCaptureEngine(&m_engine);
     updateHardwareAccelText();
     probeHardwareAcceleration();
+    refreshVirtualCamStatus();
     refreshDevices();
 }
 
 CaptureSessionHost::~CaptureSessionHost()
 {
     m_previewActive.store(false, std::memory_order_release);
+    m_virtualCamActive.store(false, std::memory_order_release);
     m_previewTimer.stop();
     m_diagnosticsTimer.stop();
     if (m_previewWorker.joinable()) {
         m_previewWorker.request_stop();
         m_previewWorker.join();
+    }
+    if (m_virtualCamWorker.joinable()) {
+        m_virtualCamWorker.request_stop();
+        m_virtualCamWorker.join();
+    }
+    if (m_elevationThread) {
+        m_elevationThread->wait();
+        m_elevationThread.reset();
     }
     if (m_recordingThread) {
         m_recordingThread->requestInterruption();
@@ -612,6 +638,7 @@ void CaptureSessionHost::openSelectedDevice()
 
     const auto selected = m_devices.at(m_selectedIndex);
     m_previewActive.store(false, std::memory_order_release);
+    m_virtualCamActive.store(false, std::memory_order_release);
     m_captureBusy = true;
     m_captureFailed = false;
     m_diagnostics = {};
@@ -690,6 +717,7 @@ void CaptureSessionHost::stopCapture()
     }
 
     m_previewActive.store(false, std::memory_order_release);
+    m_virtualCamActive.store(false, std::memory_order_release);
     m_captureBusy = true;
     m_captureFailed = false;
     clearPreview();
@@ -770,10 +798,48 @@ void CaptureSessionHost::runPreviewWorker(std::stop_token stop)
     }
 }
 
+void CaptureSessionHost::runVirtualCamWorker(std::stop_token stop)
+{
+#ifdef REJECTED_HAS_VIRTUALCAM
+    while (!stop.stop_requested()) {
+        const bool enabled = m_virtualCamActive.load(std::memory_order_acquire)
+            && m_engine.isRunning()
+            && m_engine.signalState() == SignalState::Locked;
+        if (!enabled) {
+            if (m_virtualCamWriter.isOpen())
+                m_virtualCamWriter.clearSignal();
+            std::this_thread::sleep_for(25ms);
+            continue;
+        }
+
+        if (!m_virtualCamWriter.isOpen() && !m_virtualCamWriter.open()) {
+            std::this_thread::sleep_for(100ms);
+            continue;
+        }
+
+        auto frame = m_engine.tryTakeVirtualCamFrame();
+        if (!frame) {
+            std::this_thread::sleep_for(2ms);
+            continue;
+        }
+
+        const auto nowMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        m_virtualCamWriter.publishFrame(*frame, nowMs);
+    }
+    m_virtualCamWriter.close();
+#else
+    (void)stop;
+#endif
+}
+
 void CaptureSessionHost::pumpPreview()
 {
     const bool active = !m_captureBusy && m_engine.isRunning();
     m_previewActive.store(active, std::memory_order_release);
+    if (m_controller)
+        m_virtualCamActive.store(active && m_controller->virtualCamEnabled(), std::memory_order_release);
     if (!active)
         return;
 
@@ -939,37 +1005,80 @@ void CaptureSessionHost::publishDiagnostics()
     });
 }
 
-void CaptureSessionHost::installWindowsDriver()
+#ifdef Q_OS_WIN
+namespace {
+
+QString windowsSystemExe(const wchar_t *name)
+{
+    wchar_t sysDir[MAX_PATH]{};
+    const UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH)
+        return QString::fromWCharArray(name);
+    return QDir::toNativeSeparators(QString::fromWCharArray(sysDir, static_cast<int>(len))
+                                    + QLatin1Char('\\') + QString::fromWCharArray(name));
+}
+
+QString windowsWow64Exe(const wchar_t *name)
+{
+    wchar_t sysDir[MAX_PATH]{};
+    const UINT len = GetSystemWow64DirectoryW(sysDir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH)
+        return {};
+    return QDir::toNativeSeparators(QString::fromWCharArray(sysDir, static_cast<int>(len))
+                                    + QLatin1Char('\\') + QString::fromWCharArray(name));
+}
+
+bool isVirtualCamComRegistered()
+{
+    HKEY key = nullptr;
+    const LONG openRc = RegOpenKeyExW(
+        HKEY_CLASSES_ROOT,
+        L"CLSID\\{9B6C4E12-7F3A-4E2B-8D9A-5E107CA00711}\\InprocServer32",
+        0, KEY_READ, &key);
+    if (openRc != ERROR_SUCCESS)
+        return false;
+
+    wchar_t path[1024]{};
+    DWORD type = 0;
+    DWORD bytes = sizeof(path) - sizeof(wchar_t);
+    const LONG queryRc = RegQueryValueExW(key, nullptr, nullptr, &type,
+                                          reinterpret_cast<BYTE *>(path), &bytes);
+    RegCloseKey(key);
+    if (queryRc != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+        return false;
+
+    const QString registeredPath = QString::fromWCharArray(path).trimmed();
+    return !registeredPath.isEmpty() && QFileInfo::exists(registeredPath);
+}
+
+} // namespace
+#endif
+
+void CaptureSessionHost::refreshVirtualCamStatus()
 {
 #ifdef Q_OS_WIN
-    const QString appDir = QCoreApplication::applicationDirPath();
-    const QString wdiTool = appDir + QStringLiteral("/drivers/wdi-simple.exe");
-    QString exeFile = QStringLiteral("pnputil.exe");
-    QString params;
+    const bool registered = isVirtualCamComRegistered();
+    QString status = registered ? QStringLiteral("Registered") : QStringLiteral("Not registered");
+    if (registered && m_controller && m_controller->virtualCamEnabled())
+        status = QStringLiteral("Enabled (DirectShow)");
+    if (m_controller)
+        m_controller->setVirtualCamStatus(registered, status);
+#else
+    if (m_controller)
+        m_controller->setVirtualCamStatus(false, QStringLiteral("Windows only"));
+#endif
+}
 
-    if (QFileInfo::exists(wdiTool)) {
-        exeFile = QDir::toNativeSeparators(wdiTool);
-        params = QStringLiteral("--vid 0x07ca --pid 0x0710 --type 0 --name \"AVerMedia ExtremeCap U3 (RE:jected WinUSB)\"");
-    } else {
-        const QStringList candidates = {
-            appDir + QStringLiteral("/drivers/rejected-winusb.inf"),
-            appDir + QStringLiteral("/rejected-winusb.inf"),
-        };
-        QString infPath;
-        for (const QString &candidate : candidates) {
-            if (QFileInfo::exists(candidate)) {
-                infPath = QDir::toNativeSeparators(candidate);
-                break;
-            }
-        }
-        if (infPath.isEmpty()) {
-            m_controller->setWindowsDriverStatus(QStringLiteral("INF missing next to app"));
-            emit m_controller->messageRequested(
-                QStringLiteral("rejected-winusb.inf not found in install folder."),
-                QStringLiteral("error"));
-            return;
-        }
-        params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
+void CaptureSessionHost::launchElevatedTask(
+    const QString &exeFile, const QString &params, const QString &cancelledMessage,
+    std::function<void(bool ok, unsigned long exitCode)> onComplete)
+{
+#ifdef Q_OS_WIN
+    if (m_elevationBusy) {
+        emit m_controller->messageRequested(
+            QStringLiteral("Another administrator task is already running."),
+            QStringLiteral("info"));
+        return;
     }
 
     const std::wstring wExe = exeFile.toStdWString();
@@ -982,42 +1091,201 @@ void CaptureSessionHost::installWindowsDriver()
     sei.lpParameters = wParams.c_str();
     sei.nShow = SW_HIDE;
     if (!ShellExecuteExW(&sei) || !sei.hProcess) {
-        m_controller->setWindowsDriverStatus(QStringLiteral("UAC cancelled or failed"));
+        const DWORD launchErr = GetLastError();
         emit m_controller->messageRequested(
-            QStringLiteral("Driver install was cancelled."),
+            launchErr == ERROR_CANCELLED
+                ? cancelledMessage
+                : QStringLiteral("Could not start elevated helper (error %1).").arg(launchErr),
             QStringLiteral("warning"));
+        onComplete(false, launchErr);
+        return;
+    }
+
+    if (m_elevationThread) {
+        m_elevationThread->wait();
+        m_elevationThread.reset();
+    }
+    m_elevationBusy = true;
+    m_elevationThread.reset(QThread::create([this, proc = sei.hProcess, cb = std::move(onComplete)]() mutable {
+        const DWORD waitRc = WaitForSingleObject(proc, INFINITE);
+        DWORD exitCode = 1;
+        if (waitRc == WAIT_OBJECT_0)
+            GetExitCodeProcess(proc, &exitCode);
+        CloseHandle(proc);
+        const bool ok = (waitRc == WAIT_OBJECT_0);
+        QMetaObject::invokeMethod(this, [this, ok, exitCode, cb = std::move(cb)]() mutable {
+            m_elevationBusy = false;
+            cb(ok, static_cast<unsigned long>(exitCode));
+        }, Qt::QueuedConnection);
+    }));
+    m_elevationThread->start();
+#else
+    (void)exeFile;
+    (void)params;
+    (void)cancelledMessage;
+    (void)onComplete;
+#endif
+}
+
+void CaptureSessionHost::installWindowsDriver()
+{
+#ifdef Q_OS_WIN
+    if (m_elevationBusy) {
+        emit m_controller->messageRequested(
+            QStringLiteral("Another administrator task is already running."),
+            QStringLiteral("info"));
+        return;
+    }
+
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString wdiTool = appDir + QStringLiteral("/drivers/wdi-simple.exe");
+    const QString infPrimary = appDir + QStringLiteral("/drivers/rejected-winusb.inf");
+    const QString infFallback = appDir + QStringLiteral("/rejected-winusb.inf");
+    const QString catPrimary = appDir + QStringLiteral("/drivers/rejected-winusb.cat");
+
+    QString infPath;
+    if (QFileInfo::exists(infPrimary))
+        infPath = QDir::toNativeSeparators(infPrimary);
+    else if (QFileInfo::exists(infFallback))
+        infPath = QDir::toNativeSeparators(infFallback);
+
+    QString exeFile;
+    QString params;
+    if (!infPath.isEmpty() && QFileInfo::exists(catPrimary)) {
+        exeFile = windowsSystemExe(L"pnputil.exe");
+        params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
+    } else if (QFileInfo::exists(wdiTool)) {
+        exeFile = QDir::toNativeSeparators(wdiTool);
+        params = QStringLiteral("--vid 0x07ca --pid 0x0710 --type 0 --name \"AVerMedia ExtremeCap U3 CV710 (RE:jected WinUSB)\"");
+    } else if (!infPath.isEmpty()) {
+        exeFile = windowsSystemExe(L"pnputil.exe");
+        params = QStringLiteral("/add-driver \"%1\" /install").arg(infPath);
+    } else {
+        m_controller->setWindowsDriverStatus(QStringLiteral("INF missing next to app"));
+        emit m_controller->messageRequested(
+            QStringLiteral("rejected-winusb.inf not found in install folder."),
+            QStringLiteral("error"));
         return;
     }
 
     m_controller->setWindowsDriverStatus(QStringLiteral("Installing WinUSB driver…"));
-    auto *waitThread = QThread::create([this, proc = sei.hProcess] {
-        WaitForSingleObject(proc, INFINITE);
-        DWORD exitCode = 1;
-        GetExitCodeProcess(proc, &exitCode);
-        CloseHandle(proc);
-        QMetaObject::invokeMethod(this, [this, exitCode] {
-            if (exitCode == 0 || exitCode == 259 || exitCode == 3010) {
+    launchElevatedTask(
+        exeFile, params, QStringLiteral("Administrator approval was cancelled."),
+        [this](bool ok, unsigned long exitCode) {
+            if (ok && exitCode == 0) {
                 m_controller->setWindowsDriverStatus(QStringLiteral("WinUSB driver installed"));
                 emit m_controller->messageRequested(
                     QStringLiteral("WinUSB installed. Rescanning devices."),
                     QStringLiteral("success"));
                 refreshDevices(true);
+            } else if (ok && exitCode == ERROR_SUCCESS_REBOOT_REQUIRED) {
+                m_controller->setWindowsDriverStatus(QStringLiteral("Reboot required to bind WinUSB"));
+                emit m_controller->messageRequested(
+                    QStringLiteral("WinUSB staged — reboot Windows before opening CV710."),
+                    QStringLiteral("warning"));
+            } else if (!ok && exitCode == ERROR_CANCELLED) {
+                m_controller->setWindowsDriverStatus(QStringLiteral("UAC cancelled"));
             } else {
                 m_controller->setWindowsDriverStatus(
-                    QStringLiteral("Install failed (code %1) — try Zadig if blocked").arg(exitCode));
+                    QStringLiteral("Install failed (code %1)").arg(exitCode));
                 emit m_controller->messageRequested(
-                    QStringLiteral("WinUSB install returned code %1 (use Zadig -> WinUSB if unsigned INF blocked).").arg(exitCode),
+                    QStringLiteral("WinUSB install returned code %1 (signed catalog, wdi-simple, or test mode required).").arg(exitCode),
                     QStringLiteral("error"));
             }
-        }, Qt::QueuedConnection);
-    });
-    connect(waitThread, &QThread::finished, waitThread, &QObject::deleteLater);
-    waitThread->start();
+        });
 #else
     emit m_controller->messageRequested(
         QStringLiteral("WinUSB installer is only needed on Windows."),
         QStringLiteral("info"));
 #endif
+}
+
+void CaptureSessionHost::runVirtualCamReg(bool registerFilter)
+{
+#ifdef Q_OS_WIN
+    if (m_elevationBusy) {
+        emit m_controller->messageRequested(
+            QStringLiteral("Another administrator task is already running."),
+            QStringLiteral("info"));
+        return;
+    }
+
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString vcamDll = appDir + QStringLiteral("/rejected_vcam.dll");
+    if (!QFileInfo::exists(vcamDll)) {
+        m_controller->setVirtualCamStatus(false, QStringLiteral("rejected_vcam.dll missing"));
+        emit m_controller->messageRequested(
+            QStringLiteral("rejected_vcam.dll not found next to rejected.exe."),
+            QStringLiteral("error"));
+        return;
+    }
+
+    const QString regsvr64 = windowsSystemExe(L"regsvr32.exe");
+    const QString vcamDll32 = appDir + QStringLiteral("/x86/rejected_vcam.dll");
+    const QString regsvr32Wow = windowsWow64Exe(L"regsvr32.exe");
+    const QString flags = registerFilter ? QStringLiteral("/s") : QStringLiteral("/u /s");
+    const QString joinOp = registerFilter ? QStringLiteral("&&") : QStringLiteral("&");
+
+    QString exeFile = regsvr64;
+    QString params = QStringLiteral("%1 \"%2\"").arg(flags, QDir::toNativeSeparators(vcamDll));
+    if (QFileInfo::exists(vcamDll32) && !regsvr32Wow.isEmpty()) {
+        exeFile = windowsSystemExe(L"cmd.exe");
+        params = QStringLiteral("/d /s /c \"\"%1\" %2 \"%3\" %4 \"%5\" %2 \"%6\"\"")
+            .arg(regsvr64, flags, QDir::toNativeSeparators(vcamDll),
+                 joinOp, regsvr32Wow, QDir::toNativeSeparators(vcamDll32));
+    }
+
+    if (registerFilter) {
+        m_controller->setVirtualCamStatus(m_controller->virtualCamRegistered(),
+                                          QStringLiteral("Registering…"));
+    }
+
+    launchElevatedTask(
+        exeFile, params,
+        registerFilter ? QStringLiteral("Virtual camera registration cancelled.")
+                       : QStringLiteral("Virtual camera uninstall cancelled."),
+        [this, registerFilter](bool ok, unsigned long exitCode) {
+            refreshVirtualCamStatus();
+            if (registerFilter) {
+                if (ok && exitCode == 0 && m_controller->virtualCamRegistered()) {
+                    m_controller->setVirtualCamEnabled(true);
+                    emit m_controller->messageRequested(
+                        QStringLiteral("RE:jected Virtual Camera registered for DirectShow apps."),
+                        QStringLiteral("success"));
+                } else if (ok || exitCode != ERROR_CANCELLED) {
+                    emit m_controller->messageRequested(
+                        QStringLiteral("Virtual camera registration failed (code %1).").arg(exitCode),
+                        QStringLiteral("error"));
+                }
+            } else {
+                m_controller->setVirtualCamEnabled(false);
+                if (ok && exitCode == 0) {
+                    emit m_controller->messageRequested(
+                        QStringLiteral("RE:jected Virtual Camera unregistered."),
+                        QStringLiteral("info"));
+                } else if (ok || exitCode != ERROR_CANCELLED) {
+                    emit m_controller->messageRequested(
+                        QStringLiteral("Virtual camera unregister returned code %1.").arg(exitCode),
+                        QStringLiteral("warning"));
+                }
+            }
+        });
+#else
+    (void)registerFilter;
+    emit m_controller->messageRequested(
+        QStringLiteral("DirectShow virtual camera registration is Windows-only."),
+        QStringLiteral("info"));
+#endif
+}
+
+void CaptureSessionHost::installVirtualCamera()
+{
+    runVirtualCamReg(true);
+}
+
+void CaptureSessionHost::uninstallVirtualCamera()
+{
+    runVirtualCamReg(false);
 }
 
 void CaptureSessionHost::exportDiagnostics()

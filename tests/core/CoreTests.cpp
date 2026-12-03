@@ -1,6 +1,9 @@
 #include "rejected/core/BoundedRingBuffer.hpp"
 #include "rejected/core/CaptureEngine.hpp"
 #include "rejected/core/DeviceRegistry.hpp"
+#ifdef REJECTED_HAS_VIRTUALCAM
+#include "SharedVideoBuffer.hpp"
+#endif
 
 #include <array>
 #include <chrono>
@@ -10,6 +13,7 @@
 #include <iostream>
 #include <latch>
 #include <limits>
+#include <memory>
 #include <source_location>
 #include <thread>
 #include <utility>
@@ -231,11 +235,74 @@ void testCaptureEngine() {
 
     engine.setRecordingEnabled(false);
     require(!engine.tryPopRecordingAudio(), "disable invalidates queued recording data");
+
+    // VirtualCam latest-frame mailbox keeps only the newest frame without backlog.
+    require(!engine.tryTakeVirtualCamFrame(), "virtual cam mailbox idle when disabled");
+    engine.setVirtualCamEnabled(true);
+    mock->video({2, 1, 4, PixelFormat::YUY2, 40, 4, {1, 2, 3, 4}});
+    mock->video({2, 1, 4, PixelFormat::YUY2, 50, 5, {9, 8, 7, 6}});
+    const auto vcamFrame = engine.tryTakeVirtualCamFrame();
+    require(vcamFrame && vcamFrame->sequence == 5 && vcamFrame->payload.front() == 9,
+            "virtual cam mailbox overwrites unread frames with the latest frame");
+    require(!engine.tryTakeVirtualCamFrame(), "taking virtual cam frame empties the mailbox");
+    engine.setVirtualCamEnabled(false);
+
     engine.stop();
     require(!engine.isRunning() && !mock->running, "stop the backend");
     engine.close();
     require(engine.signalState() == SignalState::Disconnected, "close clears the active signal");
 }
+
+#ifdef REJECTED_HAS_VIRTUALCAM
+void testVirtualCamBuffer() {
+    using namespace rejected::virtualcam;
+    auto block = std::make_unique<SharedVideoBlock>();
+
+    VideoFrame oddFrame{3, 2, 6, PixelFormat::YUY2, 10, 1, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+    require(!VirtualCamWriter::writeIntoBlock(*block, oddFrame, 100),
+            "virtual cam buffer rejects odd widths");
+
+    VideoFrame yuy2{2, 2, 4, PixelFormat::YUY2, 20, 2, {16, 128, 32, 128, 48, 128, 64, 128}};
+    std::uint32_t slotUsed = 99;
+    require(VirtualCamWriter::writeIntoBlock(*block, yuy2, 1000, &slotUsed),
+            "virtual cam accepts packed 2x2 YUY2 frame");
+    require(slotUsed < kSlotCount, "published slot stays within triple buffer");
+
+    std::array<std::uint8_t, 16> out{};
+    int w = 0;
+    int h = 0;
+    int stride = 0;
+    require(VirtualCamReader::readFromBlock(*block, out.data(), 8, w, h, stride, 1100),
+            "virtual cam reader copies valid YUY2 frame");
+    require(w == 2 && h == 2 && stride == 4 && out[0] == 16 && out[6] == 64,
+            "virtual cam reader preserves geometry and YUY2 bytes");
+    require(!VirtualCamReader::readFromBlock(*block, out.data(), 4, w, h, stride, 1100),
+            "virtual cam reader rejects destination smaller than frame size");
+    require(!VirtualCamReader::readFromBlock(*block, out.data(), 8, w, h, stride, 5000, 2500),
+            "virtual cam reader rejects stale writer heartbeats");
+
+    VideoFrame bgra{2, 2, 8, PixelFormat::BGRA, 30, 3, {
+        0, 255, 0, 255, 255, 0, 0, 255,
+        0, 0, 255, 255, 255, 255, 255, 255,
+    }};
+    require(VirtualCamWriter::writeIntoBlock(*block, bgra, 1200),
+            "virtual cam converts BGRA to YUY2");
+    require(VirtualCamReader::readFromBlock(*block, out.data(), 8, w, h, stride, 1300),
+            "virtual cam reads converted BGRA frame");
+
+    VideoFrame nv12{2, 2, 2, PixelFormat::NV12, 40, 4, {
+        80, 90,
+        100, 110,
+        120, 140,
+    }};
+    require(VirtualCamWriter::writeIntoBlock(*block, nv12, 1400),
+            "virtual cam converts NV12 to YUY2");
+    require(VirtualCamReader::readFromBlock(*block, out.data(), 8, w, h, stride, 1500),
+            "virtual cam reads converted NV12 frame");
+    require(out[0] == 80 && out[1] == 120 && out[2] == 90 && out[3] == 140,
+            "NV12 conversion preserves luma and chroma pairs");
+}
+#endif
 
 } // namespace
 
@@ -246,4 +313,8 @@ int main() {
     std::cout << "PASS HardwareSafetyPolicy command auditing\n";
     testCaptureEngine();
     std::cout << "PASS CaptureEngine A/V routing, dBFS, and sanitized diagnostics\n";
+#ifdef REJECTED_HAS_VIRTUALCAM
+    testVirtualCamBuffer();
+    std::cout << "PASS VirtualCam SharedVideoBuffer IPC conversions and bounds\n";
+#endif
 }

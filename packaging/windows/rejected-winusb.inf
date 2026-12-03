@@ -1,6 +1,12 @@
-; RE:jected WinUSB driver package for libusb direct capture on Windows.
-; Binds Microsoft's inbox WinUSB.sys driver so RE:jected can drive CV710/GC550/GC551
-; directly via libusb without AVerMedia's proprietary AT88SC-gated driver.
+; RE:jected WinUSB driver package for libusb direct capture on Windows 10 & 11.
+; Binds Microsoft's inbox WinUSB.sys driver so RE:jected can drive the verified
+; AVerMedia ExtremeCap U3 (CV710, VID_07CA&PID_0710) via libusb without AVerMedia's
+; proprietary AT88SC-gated driver.
+;
+; Release signing: uncomment CatalogFile below before running WDK Inf2Cat and
+; Hardware Dev Center submission. Keeping it commented lets local dev/CI test-mode
+; and libwdi (wdi-simple) generate a signed catalog dynamically without failing on
+; a missing detached .cat file.
 
 [Version]
 Signature   = "$Windows NT$"
@@ -8,22 +14,17 @@ Class       = USBDevice
 ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
 Provider    = %ManufacturerName%
 DriverVer   = 12/03/2026,1.0.0.0
+; CatalogFile = rejected-winusb.cat
 PnpLockdown = 1
 
 [Manufacturer]
 %ManufacturerName% = Standard,NTamd64,NTARM64
 
 [Standard.NTamd64]
-%Device.CV710%     = USB_Install, USB\VID_07CA&PID_0710
-%Device.GC550%     = USB_Install, USB\VID_07CA&PID_4710
-%Device.GC550Alt%  = USB_Install, USB\VID_07CA&PID_0550
-%Device.GC551%     = USB_Install, USB\VID_07CA&PID_0551
+%Device.CV710% = USB_Install, USB\VID_07CA&PID_0710
 
 [Standard.NTARM64]
-%Device.CV710%     = USB_Install, USB\VID_07CA&PID_0710
-%Device.GC550%     = USB_Install, USB\VID_07CA&PID_4710
-%Device.GC550Alt%  = USB_Install, USB\VID_07CA&PID_0550
-%Device.GC551%     = USB_Install, USB\VID_07CA&PID_0551
+%Device.CV710% = USB_Install, USB\VID_07CA&PID_0710
 
 [USB_Install]
 Include = WinUSB.inf
@@ -42,6 +43,3 @@ HKR,,DeviceInterfaceGUIDs,0x10000,"{9B6C4E12-7F3A-4E2B-8D9A-5E107CA00710}"
 [Strings]
 ManufacturerName = "REjected Project (WinUSB)"
 Device.CV710     = "AVerMedia ExtremeCap U3 CV710 (RE:jected WinUSB)"
-Device.GC550     = "AVerMedia Live Gamer Extreme GC550 (RE:jected WinUSB)"
-Device.GC550Alt  = "AVerMedia Live Gamer Extreme (RE:jected WinUSB)"
-Device.GC551     = "AVerMedia Live Gamer Extreme 2 GC551 (RE:jected WinUSB)"

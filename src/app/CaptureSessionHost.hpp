@@ -3,6 +3,9 @@
 #include "rejected/core/CaptureEngine.hpp"
 #include "rejected/core/DeviceRegistry.hpp"
 #include "rejected/recording/Recorder.hpp"
+#ifdef REJECTED_HAS_VIRTUALCAM
+#include "SharedVideoBuffer.hpp"
+#endif
 
 #include <QMutex>
 #include <QObject>
@@ -14,6 +17,7 @@
 #include <QVideoFrame>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -56,6 +60,14 @@ private:
     void exportDiagnostics();
     void readAuthCounters();
     void installWindowsDriver();
+    void installVirtualCamera();
+    void uninstallVirtualCamera();
+    void runVirtualCamReg(bool registerFilter);
+    void launchElevatedTask(const QString &exeFile, const QString &params,
+                            const QString &cancelledMessage,
+                            std::function<void(bool ok, unsigned long exitCode)> onComplete);
+    void refreshVirtualCamStatus();
+    void runVirtualCamWorker(std::stop_token stop);
 
     void startRecording();
     void stopRecording();
@@ -81,6 +93,7 @@ private:
     std::unique_ptr<QThread> m_recordingThread;
     std::unique_ptr<QThread> m_streamThread;
     std::unique_ptr<QThread> m_remuxThread;
+    std::unique_ptr<QThread> m_elevationThread;
     std::unique_ptr<QAudioSink> m_audioSink;
     QIODevice *m_audioOutput{};
     std::vector<rejected::core::DeviceDescriptor> m_rawDevices;
@@ -93,8 +106,13 @@ private:
     QString m_previewScalePref{QStringLiteral("Fit")};
     QSize m_previewTargetPref;
     std::atomic<bool> m_previewActive{};
+    std::atomic<bool> m_virtualCamActive{};
     std::atomic<bool> m_needLastFrame{true};
     std::jthread m_previewWorker;
+    std::jthread m_virtualCamWorker;
+#ifdef REJECTED_HAS_VIRTUALCAM
+    rejected::virtualcam::VirtualCamWriter m_virtualCamWriter;
+#endif
     rejected::core::CaptureEngine::VideoFramePtr m_lastFrame;
     rejected::core::DiagnosticsSnapshot m_diagnostics;
     int m_selectedIndex{-1};
@@ -106,5 +124,6 @@ private:
     bool m_scanPending{};
     bool m_diagnosticsPending{};
     bool m_authReadPending{};
+    bool m_elevationBusy{};
     bool m_stopAfterRecording{};
 };

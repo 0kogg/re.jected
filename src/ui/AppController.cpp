@@ -288,6 +288,16 @@ void AppController::setWindowsDriverStatus(const QString &status)
     emit windowsDriverStatusChanged();
 }
 
+void AppController::setVirtualCamStatus(bool registered, const QString &status)
+{
+    const QString normalized = status.trimmed();
+    if (m_virtualCamRegistered == registered && m_virtualCamStatus == normalized)
+        return;
+    m_virtualCamRegistered = registered;
+    m_virtualCamStatus = normalized;
+    emit virtualCamStatusChanged();
+}
+
 // ── Ingestion ───────────────────────────────────────────────────────────────
 
 void AppController::setVideoSink(QVideoSink *sink)
@@ -1372,6 +1382,38 @@ void AppController::installWindowsDriver()
 #endif
 }
 
+void AppController::setVirtualCamEnabled(bool enabled)
+{
+    if (m_virtualCamEnabled == enabled)
+        return;
+    m_virtualCamEnabled = enabled;
+    QSettings settings = appSettings();
+    settings.setValue(QStringLiteral("virtualCam/enabled"), m_virtualCamEnabled);
+    emit virtualCamEnabledChanged();
+}
+
+void AppController::installVirtualCamera()
+{
+#ifdef Q_OS_WIN
+    emit virtualCamInstallRequested();
+#else
+    emit messageRequested(
+        QStringLiteral("DirectShow virtual camera registration is Windows-only."),
+        QStringLiteral("info"));
+#endif
+}
+
+void AppController::uninstallVirtualCamera()
+{
+#ifdef Q_OS_WIN
+    emit virtualCamUninstallRequested();
+#else
+    emit messageRequested(
+        QStringLiteral("DirectShow virtual camera registration is Windows-only."),
+        QStringLiteral("info"));
+#endif
+}
+
 void AppController::restoreDefaults()
 {
     setThemeDark(true);
@@ -1385,6 +1427,7 @@ void AppController::restoreDefaults()
     setOutputFolder(defaultOutputFolder());
     setCrashResistant(true);
     setAutoRemux(true);
+    setVirtualCamEnabled(false);
     setStreamUrl(QStringLiteral("rtmp://live.twitch.tv/app/"));
     setStreamBitrateKbps(6000);
     emit messageRequested(QStringLiteral("Defaults restored."),
@@ -1468,6 +1511,7 @@ void AppController::loadSettings()
     m_crashResistant =
         settings.value(QStringLiteral("recording/crashResistant"), true).toBool();
     m_autoRemux = settings.value(QStringLiteral("recording/autoRemux"), true).toBool();
+    m_virtualCamEnabled = settings.value(QStringLiteral("virtualCam/enabled"), false).toBool();
 
     m_outputFolder = settings.value(QStringLiteral("recording/outputFolder"),
                                     defaultOutputFolder()).toString();

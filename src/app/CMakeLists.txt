@@ -19,6 +19,11 @@ target_link_libraries(rejected PRIVATE
     Threads::Threads
 )
 
+if(TARGET rejected_virtualcam)
+    target_link_libraries(rejected PRIVATE rejected_virtualcam)
+    target_compile_definitions(rejected PRIVATE REJECTED_HAS_VIRTUALCAM)
+endif()
+
 if(TARGET rejected_uiplugin)
     get_target_property(rejected_ui_plugin_type rejected_uiplugin TYPE)
     if(rejected_ui_plugin_type STREQUAL "STATIC_LIBRARY")

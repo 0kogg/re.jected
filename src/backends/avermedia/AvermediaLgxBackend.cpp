@@ -509,6 +509,7 @@ struct AvermediaLgxBackend::Impl {
 
     bool openDevice(libusb_device* device)
     {
+        lastOpenError = LIBUSB_SUCCESS;
         lastOpenError = libusb_open(device, &handle);
         if (lastOpenError != LIBUSB_SUCCESS)
             return false;
@@ -686,7 +687,9 @@ bool AvermediaLgxBackend::open(const std::string& target)
         if (!impl_->openDevice(device) || !impl_->runBootstrap(*bootstrap)) {
             const int usbErr = impl_->lastOpenError;
             impl_->closeDevice();
-            std::string reason = "Could not claim the AVerMedia USB interface or complete its audited bootstrap";
+            std::string reason = (usbErr == LIBUSB_SUCCESS)
+                ? "AVerMedia bootstrap handshake failed"
+                : "Could not claim the AVerMedia USB interface";
             if (usbErr == LIBUSB_ERROR_NOT_SUPPORTED) {
 #ifdef _WIN32
                 reason = "WinUSB driver not bound — open Devices and click Install WinUSB driver";

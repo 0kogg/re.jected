@@ -106,7 +106,7 @@ Item {
             visible: !!root.controller && root.controller.windowsPlatform
             Layout.fillWidth: true
             title: "Windows WinUSB driver"
-            subtitle: "AT88-free cv710userspace built in — bind inbox WinUSB once."
+            subtitle: "AT88-free CV710 userspace built in — bind inbox WinUSB once."
             iconName: "devices"
 
             RowLayout {
@@ -121,7 +121,7 @@ Item {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "Installs drivers/rejected-winusb.inf for CV710, GC550, and GC551 via WinUSB."
+                    text: "Binds inbox WinUSB.sys for CV710 (07CA:0710) via wdi-simple or drivers/rejected-winusb.inf."
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fontXs
@@ -134,6 +134,62 @@ Item {
                     compact: true
                     variant: "primary"
                     onClicked: if (root.controller) root.controller.installWindowsDriver()
+                }
+            }
+        }
+
+        Item {
+            visible: !!root.controller && root.controller.windowsPlatform
+            Layout.preferredHeight: 14
+        }
+
+        SectionCard {
+            visible: !!root.controller && root.controller.windowsPlatform
+            Layout.fillWidth: true
+            title: "Windows Virtual Camera"
+            subtitle: "DirectShow COM output (Windows 10 & 11) for OBS, Discord, and browsers."
+            iconName: "capture"
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                StatusBadge {
+                    tone: root.controller && root.controller.virtualCamRegistered
+                          ? (root.controller.virtualCamEnabled ? "success" : "accent")
+                          : "neutral"
+                    dot: true
+                    label: root.controller ? root.controller.virtualCamStatus : "Not registered"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Exposes \"RE:jected Virtual Camera\" from captured frames with no kernel driver."
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontXs
+                    wrapMode: Text.WordWrap
+                }
+
+                AppButton {
+                    text: root.controller && root.controller.virtualCamEnabled ? "Disable output" : "Enable output"
+                    compact: true
+                    variant: root.controller && root.controller.virtualCamEnabled ? "primary" : "subtle"
+                    onClicked: if (root.controller) root.controller.setVirtualCamEnabled(!root.controller.virtualCamEnabled)
+                }
+
+                AppButton {
+                    text: root.controller && root.controller.virtualCamRegistered ? "Unregister" : "Register DLL"
+                    compact: true
+                    variant: "subtle"
+                    onClicked: {
+                        if (!root.controller)
+                            return
+                        if (root.controller.virtualCamRegistered)
+                            root.controller.uninstallVirtualCamera()
+                        else
+                            root.controller.installVirtualCamera()
+                    }
                 }
             }
         }
