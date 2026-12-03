@@ -287,9 +287,9 @@ Item {
 
                             AppComboBox {
                                 Layout.preferredWidth: 150
-                                model: [ "Native", "Half", "Quarter" ]
+                                model: [ "Fit", "720p", "540p", "360p", "Native" ]
                                 currentIndex: root.controller
-                                              ? Math.max(0, [ "Native", "Half", "Quarter" ]
+                                              ? Math.max(0, [ "Fit", "720p", "540p", "360p", "Native" ]
                                                          .indexOf(root.controller.previewScale))
                                               : 0
                                 onActivated: (index) => {

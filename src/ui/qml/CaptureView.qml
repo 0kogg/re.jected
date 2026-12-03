@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import QtMultimedia
 
 Item {
@@ -265,9 +266,10 @@ Item {
 
                     Repeater {
                         model: [
-                            { label: "100%", value: "Native" },
-                            { label: "50%", value: "Half" },
-                            { label: "25%", value: "Quarter" }
+                            { label: "Fit", value: "Fit" },
+                            { label: "720p", value: "720p" },
+                            { label: "540p", value: "540p" },
+                            { label: "Native", value: "Native" }
                         ]
 
                         Rectangle {
@@ -316,8 +318,10 @@ Item {
 
             Rectangle {
                 id: previewFrame
-                width: Math.min(previewHost.width, previewHost.height * 16 / 9)
-                height: width * 9 / 16
+                readonly property int fitHeight: Math.max(2, Math.round(Math.min(previewHost.height, previewHost.width * 9 / 16))) & ~1
+                readonly property int fitWidth: Math.max(2, Math.round(fitHeight * 16 / 9)) & ~1
+                width: fitWidth
+                height: fitHeight
                 anchors.centerIn: parent
                 radius: Theme.radiusMd
                 color: Theme.previewBackground
@@ -326,6 +330,18 @@ Item {
                 border.color: (root.controller && (root.controller.recording || root.controller.streaming))
                     ? Theme.withAlpha(Theme.accent, 0.55)
                     : (root.live ? Theme.withAlpha(Theme.success, 0.25) : Theme.border)
+
+                function syncTargetSize() {
+                    if (!root.controller)
+                        return
+                    const dpr = Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+                    root.controller.setPreviewTargetSize(
+                        Math.round(previewFrame.width * dpr),
+                        Math.round(previewFrame.height * dpr))
+                }
+                onWidthChanged: syncTargetSize()
+                onHeightChanged: syncTargetSize()
+                Component.onCompleted: syncTargetSize()
 
                 Behavior on border.color {
                     ColorAnimation { duration: Theme.durationFast }

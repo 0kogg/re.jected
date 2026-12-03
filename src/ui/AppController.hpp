@@ -4,6 +4,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
@@ -154,6 +155,7 @@ public:
     bool animationsEnabled() const { return m_animationsEnabled; }
     QString releaseChannel() const { return m_releaseChannel; }
     QString previewScale() const { return m_previewScale; }
+    QSize previewTargetSize() const { return m_previewTargetSize; }
     QString cv710Transport() const { return m_cv710Transport; }
     QString hardwareAccelText() const { return m_hardwareAccelText; }
     QString recordingContainer() const { return m_recordingContainer; }
@@ -266,6 +268,7 @@ public:
     Q_INVOKABLE void setThemeDark(bool dark);
     Q_INVOKABLE void setAnimationsEnabled(bool enabled);
     Q_INVOKABLE void setPreviewScale(const QString &scale);
+    Q_INVOKABLE void setPreviewTargetSize(int width, int height);
     Q_INVOKABLE void setCv710Transport(const QString &mode);
     Q_INVOKABLE void setRecordingContainer(const QString &container);
     Q_INVOKABLE void setEncoder(const QString &encoder);
@@ -413,7 +416,8 @@ private:
     bool m_themeDark = true;
     bool m_animationsEnabled = true;
     QString m_releaseChannel = QStringLiteral("INSIDER");
-    QString m_previewScale = QStringLiteral("Native");
+    QString m_previewScale = QStringLiteral("Fit");
+    QSize m_previewTargetSize;
     QString m_cv710Transport = QStringLiteral("Auto (V4L2 first)");
     QString m_hardwareAccelText = QStringLiteral("GPU preview");
     QString m_recordingContainer = QStringLiteral("MKV");

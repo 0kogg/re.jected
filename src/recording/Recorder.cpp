@@ -1095,4 +1095,90 @@ bool Recorder::captureScreenshot(const core::VideoFrame& frame, const fs::path& 
 #endif
 }
 
+struct PreviewScaler::Impl {
+#ifdef REJECTED_HAVE_FFMPEG
+    ScalerPtr scaler{nullptr, sws_freeContext};
+    FramePtr paddedSource;
+    int cachedSrcW{};
+    int cachedSrcH{};
+    AVPixelFormat cachedSrcFmt{AV_PIX_FMT_NONE};
+    int cachedDstW{};
+    int cachedDstH{};
+#endif
+};
+
+PreviewScaler::PreviewScaler()
+    : impl_(std::make_unique<Impl>()) {}
+
+PreviewScaler::~PreviewScaler() = default;
+
+bool PreviewScaler::scaleToBgra(const core::VideoFrame& source, int dstWidth, int dstHeight,
+                                std::uint8_t* dstData, int dstStride) {
+#ifdef REJECTED_HAVE_FFMPEG
+    if (!dstData || dstWidth < 2 || dstHeight < 2 || dstStride < dstWidth * 4 || !validFrame(source)) {
+        return false;
+    }
+    const auto inputFormat = sourceFormat(source.format);
+    if (inputFormat == AV_PIX_FMT_NONE) {
+        return false;
+    }
+
+    const int flags = (dstHeight <= source.height / 2)
+        ? (SWS_AREA | SWS_ACCURATE_RND)
+        : (SWS_LANCZOS | SWS_ACCURATE_RND);
+
+    if (!impl_->scaler || impl_->cachedSrcW != source.width || impl_->cachedSrcH != source.height
+        || impl_->cachedSrcFmt != inputFormat || impl_->cachedDstW != dstWidth
+        || impl_->cachedDstH != dstHeight) {
+        SwsContext* ctx = sws_getCachedContext(
+            impl_->scaler.get(), source.width, source.height, inputFormat,
+            dstWidth, dstHeight, AV_PIX_FMT_BGRA, flags, nullptr, nullptr, nullptr);
+        if (!ctx) {
+            return false;
+        }
+        if (ctx != impl_->scaler.get()) {
+            impl_->scaler.release();
+            impl_->scaler.reset(ctx);
+        }
+        const int* coeffs = sws_getCoefficients(source.height >= 720 ? SWS_CS_ITU709 : SWS_CS_ITU601);
+        sws_setColorspaceDetails(impl_->scaler.get(), coeffs, 0, coeffs, 1, 0, 1 << 16, 1 << 16);
+
+        impl_->paddedSource = allocateVideoFrame(source.width, source.height, inputFormat);
+        if (!impl_->paddedSource) {
+            return false;
+        }
+        impl_->cachedSrcW = source.width;
+        impl_->cachedSrcH = source.height;
+        impl_->cachedSrcFmt = inputFormat;
+        impl_->cachedDstW = dstWidth;
+        impl_->cachedDstH = dstHeight;
+    }
+
+    const auto* pixels = source.payload.data();
+    std::array<const std::uint8_t*, 4> srcPtrs{pixels};
+    std::array<int, 4> srcStrides{source.stride};
+    if (source.format == PixelFormat::NV12) {
+        srcPtrs[1] = pixels + static_cast<std::size_t>(source.stride) * source.height;
+        srcStrides[1] = source.stride;
+    }
+    av_image_copy(impl_->paddedSource->data, impl_->paddedSource->linesize,
+                  srcPtrs.data(), srcStrides.data(),
+                  inputFormat, source.width, source.height);
+
+    std::array<std::uint8_t*, 4> dstPtrs{dstData};
+    std::array<int, 4> dstStrides{dstStride};
+    const int scaled = sws_scale(impl_->scaler.get(), impl_->paddedSource->data,
+                                 impl_->paddedSource->linesize, 0, source.height,
+                                 dstPtrs.data(), dstStrides.data());
+    return scaled == dstHeight;
+#else
+    (void)source;
+    (void)dstWidth;
+    (void)dstHeight;
+    (void)dstData;
+    (void)dstStride;
+    return false;
+#endif
+}
+
 } // namespace rejected::recording

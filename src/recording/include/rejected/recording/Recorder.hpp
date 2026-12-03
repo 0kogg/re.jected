@@ -78,4 +78,21 @@ private:
     std::chrono::milliseconds finishedElapsed_{};
 };
 
+class PreviewScaler {
+public:
+    PreviewScaler();
+    ~PreviewScaler();
+
+    PreviewScaler(const PreviewScaler&) = delete;
+    PreviewScaler& operator=(const PreviewScaler&) = delete;
+
+    // Scales a valid frame into packed BGRA8888 in destination using Lanczos/area filtering.
+    bool scaleToBgra(const core::VideoFrame& source, int dstWidth, int dstHeight,
+                     std::uint8_t* dstData, int dstStride);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
 } // namespace rejected::recording

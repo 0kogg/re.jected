@@ -1214,9 +1214,15 @@ void AppController::setAnimationsEnabled(bool enabled)
 
 void AppController::setPreviewScale(const QString &scale)
 {
-    const QString normalized = scale.trimmed();
-    if (normalized != QStringLiteral("Native") && normalized != QStringLiteral("Half")
-        && normalized != QStringLiteral("Quarter")) {
+    QString normalized = scale.trimmed();
+    if (normalized == QStringLiteral("Half"))
+        normalized = QStringLiteral("540p");
+    else if (normalized == QStringLiteral("Quarter"))
+        normalized = QStringLiteral("360p");
+
+    if (normalized != QStringLiteral("Fit") && normalized != QStringLiteral("Native")
+        && normalized != QStringLiteral("720p") && normalized != QStringLiteral("540p")
+        && normalized != QStringLiteral("360p")) {
         return;
     }
     if (m_previewScale == normalized)
@@ -1225,6 +1231,14 @@ void AppController::setPreviewScale(const QString &scale)
     QSettings settings = appSettings();
     settings.setValue(QStringLiteral("preview/scale"), m_previewScale);
     emit previewScaleChanged();
+}
+
+void AppController::setPreviewTargetSize(int width, int height)
+{
+    const QSize clamped(std::max(0, width), std::max(0, height));
+    if (m_previewTargetSize == clamped)
+        return;
+    m_previewTargetSize = clamped;
 }
 
 void AppController::setCv710Transport(const QString &mode)
@@ -1351,7 +1365,7 @@ void AppController::restoreDefaults()
 {
     setThemeDark(true);
     setAnimationsEnabled(true);
-    setPreviewScale(QStringLiteral("Native"));
+    setPreviewScale(QStringLiteral("Fit"));
     setCv710Transport(QStringLiteral("Auto (V4L2 first)"));
     setRecordingContainer(QStringLiteral("MKV"));
     setEncoder(QStringLiteral("Auto"));
@@ -1400,10 +1414,15 @@ void AppController::loadSettings()
 
     m_themeDark = settings.value(QStringLiteral("appearance/dark"), true).toBool();
     m_animationsEnabled = settings.value(QStringLiteral("appearance/animations"), true).toBool();
-    m_previewScale = settings.value(QStringLiteral("preview/scale"), QStringLiteral("Native")).toString();
-    if (m_previewScale != QStringLiteral("Native") && m_previewScale != QStringLiteral("Half")
-        && m_previewScale != QStringLiteral("Quarter")) {
-        m_previewScale = QStringLiteral("Native");
+    m_previewScale = settings.value(QStringLiteral("preview/scale"), QStringLiteral("Fit")).toString();
+    if (m_previewScale == QStringLiteral("Half"))
+        m_previewScale = QStringLiteral("540p");
+    else if (m_previewScale == QStringLiteral("Quarter"))
+        m_previewScale = QStringLiteral("360p");
+    if (m_previewScale != QStringLiteral("Fit") && m_previewScale != QStringLiteral("Native")
+        && m_previewScale != QStringLiteral("720p") && m_previewScale != QStringLiteral("540p")
+        && m_previewScale != QStringLiteral("360p")) {
+        m_previewScale = QStringLiteral("Fit");
     }
     m_cv710Transport = settings.value(QStringLiteral("capture/cv710Transport"),
                                       QStringLiteral("Auto (V4L2 first)")).toString();

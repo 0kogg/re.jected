@@ -159,13 +159,29 @@ bool copyPlane(QVideoFrame &frame, int plane, const std::uint8_t *data,
     return true;
 }
 
-int previewScaleFactor(const QString &scale)
+QSize resolvePreviewTarget(int srcW, int srcH, const QString &mode, const QSize &viewportSize)
 {
-    if (scale == QStringLiteral("Half"))
-        return 2;
-    if (scale == QStringLiteral("Quarter"))
-        return 4;
-    return 1;
+    if (srcW < 2 || srcH < 2 || mode == QStringLiteral("Native"))
+        return {srcW, srcH};
+
+    int targetH = srcH;
+    if (mode == QStringLiteral("720p"))
+        targetH = 720;
+    else if (mode == QStringLiteral("540p") || mode == QStringLiteral("Half"))
+        targetH = 540;
+    else if (mode == QStringLiteral("360p") || mode == QStringLiteral("Quarter"))
+        targetH = 360;
+    else if (viewportSize.height() >= 180)
+        targetH = viewportSize.height();
+
+    if (targetH >= (srcH * 92) / 100)
+        return {srcW, srcH};
+
+    const int dstH = std::clamp(targetH & ~1, 2, srcH & ~1);
+    const int dstW = std::clamp(
+        static_cast<int>(std::llround(static_cast<double>(srcW) * dstH / srcH)) & ~1,
+        2, srcW & ~1);
+    return {dstW, dstH};
 }
 
 bool isCv710(const DeviceDescriptor &device)
@@ -173,7 +189,9 @@ bool isCv710(const DeviceDescriptor &device)
     return (device.usbVid == 0x07ca && device.usbPid == 0x0710) || device.model == "CV710";
 }
 
-QVideoFrame videoForPreview(const VideoFrame &source, int scaleFactor)
+} // namespace
+
+QVideoFrame CaptureSessionHost::videoForPreview(const VideoFrame &source)
 {
     if (source.width <= 0 || source.height <= 0 || source.stride <= 0)
         return {};
@@ -215,164 +233,36 @@ QVideoFrame videoForPreview(const VideoFrame &source, int scaleFactor)
         return {};
     }
 
-    const int scale = std::clamp(scaleFactor, 1, 4);
-    if (scale == 1 || width < 4 || height < 4) {
-        QVideoFrame frame(Format(QSize(source.width, source.height), pixelFormat));
-        if (!frame.map(QVideoFrame::WriteOnly))
-            return {};
-        const auto *data = source.payload.data();
-        const bool copied = copyPlane(frame, 0, data, stride, rowBytes, height)
-            && (!chromaRows || (frame.planeCount() > 1
-                && copyPlane(frame, 1, data + stride * height, stride, chromaBytes, chromaRows)));
-        frame.unmap();
-        if (!copied)
-            return {};
-        frame.setStartTime(static_cast<qint64>(source.ptsNs / 1000));
-        return frame;
+    const QSize target = resolvePreviewTarget(source.width, source.height,
+                                              m_controller->previewScale(),
+                                              m_controller->previewTargetSize());
+    if (target.width() < source.width || target.height() < source.height) {
+        QVideoFrame scaledFrame(Format(target, Format::Format_BGRA8888));
+        if (scaledFrame.map(QVideoFrame::WriteOnly)) {
+            const bool scaledOk = m_previewScaler.scaleToBgra(
+                source, target.width(), target.height(),
+                scaledFrame.bits(0), scaledFrame.bytesPerLine(0));
+            scaledFrame.unmap();
+            if (scaledOk) {
+                scaledFrame.setStartTime(static_cast<qint64>(source.ptsNs / 1000));
+                return scaledFrame;
+            }
+        }
     }
 
-    const size_t outWidth = std::max<size_t>(2, (width / static_cast<size_t>(scale)) & ~size_t{1});
-    const size_t outHeight = std::max<size_t>(2, (height / static_cast<size_t>(scale)) & ~size_t{1});
-    QVideoFrame frame(Format(QSize(static_cast<int>(outWidth), static_cast<int>(outHeight)), pixelFormat));
+    QVideoFrame frame(Format(QSize(source.width, source.height), pixelFormat));
     if (!frame.map(QVideoFrame::WriteOnly))
         return {};
-
-    const auto *srcData = source.payload.data();
-    auto *dst0 = frame.bits(0);
-    const auto dstStride0 = static_cast<size_t>(frame.bytesPerLine(0));
-    const auto dstSize0 = static_cast<size_t>(frame.mappedBytes(0));
-    bool ok = dst0 != nullptr && dstStride0 > 0
-        && outHeight <= dstSize0 / dstStride0;
-
-    if (ok) {
-        switch (source.format) {
-        case PixelFormat::YUY2: {
-            const size_t macroCols = outWidth / 2;
-            const size_t step = static_cast<size_t>(scale);
-            const unsigned shift = step == 2 ? 2U : 4U;
-            const unsigned round = 1U << (shift - 1U);
-            ok = macroCols * 4 <= dstStride0;
-            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *rowBase = srcData + (oy * step) * stride;
-                auto *dstRow = dst0 + oy * dstStride0;
-                if (step == 2) {
-                    for (size_t ox = 0; ox < macroCols; ++ox) {
-                        const auto *a0 = rowBase + ox * 8;
-                        const auto *a1 = a0 + stride;
-                        dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((a0[0] + a0[2] + a1[0] + a1[2] + 2) >> 2);
-                        dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((a0[1] + a0[5] + a1[1] + a1[5] + 2) >> 2);
-                        dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((a0[4] + a0[6] + a1[4] + a1[6] + 2) >> 2);
-                        dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((a0[3] + a0[7] + a1[3] + a1[7] + 2) >> 2);
-                    }
-                } else {
-                    for (size_t ox = 0; ox < macroCols; ++ox) {
-                        unsigned y0 = 0, y1 = 0, u = 0, v = 0;
-                        const size_t baseOffset = ox * 16;
-                        for (size_t dy = 0; dy < 4; ++dy) {
-                            const auto *p = rowBase + dy * stride + baseOffset;
-                            y0 += p[0] + p[2] + p[4] + p[6];
-                            y1 += p[8] + p[10] + p[12] + p[14];
-                            u += p[1] + p[5] + p[9] + p[13];
-                            v += p[3] + p[7] + p[11] + p[15];
-                        }
-                        dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((y0 + round) >> shift);
-                        dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((u + round) >> shift);
-                        dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((y1 + round) >> shift);
-                        dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((v + round) >> shift);
-                    }
-                }
-            }
-            break;
-        }
-        case PixelFormat::BGRA:
-        case PixelFormat::RGBA: {
-            const size_t step = static_cast<size_t>(scale);
-            const unsigned area = static_cast<unsigned>(step * step);
-            const unsigned half = area / 2;
-            ok = outWidth * 4 <= dstStride0;
-            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *rowBase = srcData + (oy * step) * stride;
-                auto *dstRow = dst0 + oy * dstStride0;
-                for (size_t ox = 0; ox < outWidth; ++ox) {
-                    unsigned c0 = 0, c1 = 0, c2 = 0, c3 = 0;
-                    const size_t xOff = ox * step * 4;
-                    for (size_t dy = 0; dy < step; ++dy) {
-                        const auto *p = rowBase + dy * stride + xOff;
-                        for (size_t dx = 0; dx < step; ++dx) {
-                            c0 += p[dx * 4 + 0];
-                            c1 += p[dx * 4 + 1];
-                            c2 += p[dx * 4 + 2];
-                            c3 += p[dx * 4 + 3];
-                        }
-                    }
-                    dstRow[ox * 4 + 0] = static_cast<std::uint8_t>((c0 + half) / area);
-                    dstRow[ox * 4 + 1] = static_cast<std::uint8_t>((c1 + half) / area);
-                    dstRow[ox * 4 + 2] = static_cast<std::uint8_t>((c2 + half) / area);
-                    dstRow[ox * 4 + 3] = static_cast<std::uint8_t>((c3 + half) / area);
-                }
-            }
-            break;
-        }
-        case PixelFormat::NV12: {
-            const size_t step = static_cast<size_t>(scale);
-            const unsigned area = static_cast<unsigned>(step * step);
-            const unsigned half = area / 2;
-            ok = outWidth <= dstStride0 && frame.planeCount() > 1;
-            for (size_t oy = 0; ok && oy < outHeight; ++oy) {
-                const auto *rowBase = srcData + (oy * step) * stride;
-                auto *dstRow = dst0 + oy * dstStride0;
-                for (size_t ox = 0; ox < outWidth; ++ox) {
-                    unsigned sum = 0;
-                    const size_t xOff = ox * step;
-                    for (size_t dy = 0; dy < step; ++dy) {
-                        const auto *p = rowBase + dy * stride + xOff;
-                        for (size_t dx = 0; dx < step; ++dx)
-                            sum += p[dx];
-                    }
-                    dstRow[ox] = static_cast<std::uint8_t>((sum + half) / area);
-                }
-            }
-            auto *dst1 = frame.bits(1);
-            const auto dstStride1 = static_cast<size_t>(frame.bytesPerLine(1));
-            const auto dstSize1 = static_cast<size_t>(frame.mappedBytes(1));
-            const size_t outChromaRows = outHeight / 2;
-            const size_t outChromaPairs = outWidth / 2;
-            ok = ok && dst1 != nullptr && outChromaPairs * 2 <= dstStride1
-                && outChromaRows <= dstSize1 / dstStride1;
-            const auto *srcChroma = srcData + stride * height;
-            for (size_t oy = 0; ok && oy < outChromaRows; ++oy) {
-                const auto *rowBase = srcChroma + (oy * step) * stride;
-                auto *dstRow = dst1 + oy * dstStride1;
-                for (size_t ox = 0; ox < outChromaPairs; ++ox) {
-                    unsigned u = 0, v = 0;
-                    const size_t xOff = ox * step * 2;
-                    for (size_t dy = 0; dy < step; ++dy) {
-                        const auto *p = rowBase + dy * stride + xOff;
-                        for (size_t dx = 0; dx < step; ++dx) {
-                            u += p[dx * 2 + 0];
-                            v += p[dx * 2 + 1];
-                        }
-                    }
-                    dstRow[ox * 2] = static_cast<std::uint8_t>((u + half) / area);
-                    dstRow[ox * 2 + 1] = static_cast<std::uint8_t>((v + half) / area);
-                }
-            }
-            break;
-        }
-        default:
-            ok = false;
-            break;
-        }
-    }
-
+    const auto *data = source.payload.data();
+    const bool copied = copyPlane(frame, 0, data, stride, rowBytes, height)
+        && (!chromaRows || (frame.planeCount() > 1
+            && copyPlane(frame, 1, data + stride * height, stride, chromaBytes, chromaRows)));
     frame.unmap();
-    if (!ok)
+    if (!copied)
         return {};
     frame.setStartTime(static_cast<qint64>(source.ptsNs / 1000));
     return frame;
 }
-
-} // namespace
 
 CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiName)
     : m_controller(&controller)
@@ -423,7 +313,7 @@ CaptureSessionHost::CaptureSessionHost(AppController &controller, QString rhiNam
     });
     connect(&controller, &AppController::previewScaleChanged, this, [this] {
         if (m_lastFrame && m_diagnostics.signalState == SignalState::Locked) {
-            auto video = videoForPreview(*m_lastFrame, previewScaleFactor(m_controller->previewScale()));
+            auto video = videoForPreview(*m_lastFrame);
             if (video.isValid())
                 m_controller->pushVideoFrame(video);
         }
@@ -808,7 +698,7 @@ void CaptureSessionHost::pumpPreview()
         newest = std::move(frame);
     }
     if (newest && state == SignalState::Locked) {
-        auto video = videoForPreview(*newest, previewScaleFactor(m_controller->previewScale()));
+        auto video = videoForPreview(*newest);
         if (video.isValid()) {
             const bool changed = !m_lastFrame || newest->width != m_lastFrame->width
                 || newest->height != m_lastFrame->height || newest->format != m_lastFrame->format;

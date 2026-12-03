@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QThread>
 #include <QTimer>
+#include <QVideoFrame>
 
 #include <memory>
 #include <optional>
@@ -38,6 +39,7 @@ private:
     void openSelectedDevice();
     void stopCapture();
     void clearPreview();
+    QVideoFrame videoForPreview(const rejected::core::VideoFrame &source);
     void pumpPreview();
     void monitorAudio(const rejected::core::AudioChunk &chunk);
     void updateMonitorVolume();
@@ -64,6 +66,7 @@ private:
     rejected::core::CaptureEngine m_engine;
     rejected::recording::Recorder m_recorder;
     rejected::recording::Recorder m_streamer;
+    rejected::recording::PreviewScaler m_previewScaler;
     QThread m_backendThread;
     QObject *m_backendContext;
     QTimer m_previewTimer;
